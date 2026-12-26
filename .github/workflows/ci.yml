@@ -37,12 +37,12 @@ jobs:
       - name: Run Flutter widget tests
         run: flutter test --no-pub
 
-      - name: Run Kotlin RiskRules unit tests
-        working-directory: android
-        run: ./gradlew testDebugUnitTest --no-daemon
-
       - name: Build Android APK
         run: flutter build apk --release --target-platform android-arm64
+
+      - name: Run Kotlin RiskRules unit tests
+        working-directory: android
+        run: bash ./gradlew testDebugUnitTest --no-daemon
 
       - name: Generate SHA-256 checksum
         run: |
