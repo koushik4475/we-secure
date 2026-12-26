@@ -1,0 +1,363 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../bridge/we_secure_api.g.dart';
+
+/// Abstraction over the native Android Pigeon bridge for testability.
+abstract class WeSecureBridge {
+  Future<String> startScan(ScanType type);
+  Future<void> cancelScan();
+  Future<ScanSummary?> getLatestScan();
+  Future<List<ScanSummary>> getScanHistory();
+  Future<List<FindingItem>> getFindings(String? scanId);
+  Future<List<AuditedApp>> getApps();
+  Future<List<TrustedApp>> getTrustedApps();
+  Future<void> trustApp(String packageName);
+  Future<void> untrustApp(String packageName);
+  Future<bool> openFix(String findingId);
+  Future<WatchStatus> getWatchStatus();
+  Future<WatchStatus> setWatch(bool enabled);
+  Future<PermissionStatusSummary> getPermissionStatus();
+  Future<bool> hasAcknowledgedFirstRun();
+  Future<void> setFirstRunAcknowledged();
+  Future<void> deleteAllData();
+  Stream<ScanProgressEvent> streamProgress();
+}
+
+/// Production bridge wrapping the Pigeon-generated host API and event stream.
+class PigeonWeSecureBridge implements WeSecureBridge {
+  PigeonWeSecureBridge({WeSecureHostApi? hostApi})
+      : _hostApi = hostApi ?? WeSecureHostApi();
+
+  final WeSecureHostApi _hostApi;
+
+  @override
+  Future<String> startScan(ScanType type) => _hostApi.startScan(type);
+
+  @override
+  Future<void> cancelScan() => _hostApi.cancelScan();
+
+  @override
+  Future<ScanSummary?> getLatestScan() => _hostApi.getLatestScan();
+
+  @override
+  Future<List<ScanSummary>> getScanHistory() => _hostApi.getScanHistory();
+
+  @override
+  Future<List<FindingItem>> getFindings(String? scanId) =>
+      _hostApi.getFindings(scanId);
+
+  @override
+  Future<List<AuditedApp>> getApps() => _hostApi.getApps();
+
+  @override
+  Future<List<TrustedApp>> getTrustedApps() => _hostApi.getTrustedApps();
+
+  @override
+  Future<void> trustApp(String packageName) => _hostApi.trustApp(packageName);
+
+  @override
+  Future<void> untrustApp(String packageName) =>
+      _hostApi.untrustApp(packageName);
+
+  @override
+  Future<bool> openFix(String findingId) => _hostApi.openFix(findingId);
+
+  @override
+  Future<WatchStatus> getWatchStatus() => _hostApi.getWatchStatus();
+
+  @override
+  Future<WatchStatus> setWatch(bool enabled) => _hostApi.setWatch(enabled);
+
+  @override
+  Future<PermissionStatusSummary> getPermissionStatus() =>
+      _hostApi.getPermissionStatus();
+
+  @override
+  Future<bool> hasAcknowledgedFirstRun() => _hostApi.hasAcknowledgedFirstRun();
+
+  @override
+  Future<void> setFirstRunAcknowledged() => _hostApi.setFirstRunAcknowledged();
+
+  @override
+  Future<void> deleteAllData() => _hostApi.deleteAllData();
+
+  @override
+  Stream<ScanProgressEvent> streamProgress() => streamProgress();
+}
+
+/// Central application state controller for We-Secure.
+class WeSecureController extends ChangeNotifier {
+  WeSecureController({WeSecureBridge? bridge})
+      : _bridge = bridge ?? PigeonWeSecureBridge() {
+    _lifecycleListener = AppLifecycleListener(
+      onResume: _handleAppResumed,
+    );
+  }
+
+  final WeSecureBridge _bridge;
+  AppLifecycleListener? _lifecycleListener;
+  StreamSubscription<ScanProgressEvent>? _progressSub;
+
+  bool _acknowledgedFirstRun = false;
+  bool _isLoading = true;
+  bool _isScanning = false;
+  bool _onlineLookupEnabled = false;
+  bool _pendingSettingsRecheck = false;
+  String? _errorMessage;
+
+  ScanSummary? _latestScan;
+  List<ScanSummary> _history = const [];
+  List<FindingItem> _findings = const [];
+  List<AuditedApp> _apps = const [];
+  List<TrustedApp> _trustedApps = const [];
+  WatchStatus? _watchStatus;
+  PermissionStatusSummary? _permissionStatus;
+  ScanProgressEvent? _scanProgress;
+
+  bool get acknowledgedFirstRun => _acknowledgedFirstRun;
+  bool get isLoading => _isLoading;
+  bool get isScanning => _isScanning;
+  bool get onlineLookupEnabled => _onlineLookupEnabled;
+  String? get errorMessage => _errorMessage;
+
+  ScanSummary? get latestScan => _latestScan;
+  List<ScanSummary> get history => _history;
+  List<FindingItem> get findings => _findings;
+  List<AuditedApp> get apps => _apps;
+  List<TrustedApp> get trustedApps => _trustedApps;
+  WatchStatus? get watchStatus => _watchStatus;
+  PermissionStatusSummary? get permissionStatus => _permissionStatus;
+  ScanProgressEvent? get scanProgress => _scanProgress;
+
+  void setOnlineLookupEnabled(bool enabled) {
+    if (_onlineLookupEnabled == enabled) return;
+    _onlineLookupEnabled = enabled;
+    notifyListeners();
+  }
+
+  void clearError() {
+    if (_errorMessage == null) return;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  Future<void> loadAll() async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final results = await Future.wait<dynamic>([
+        _bridge.hasAcknowledgedFirstRun(),
+        _bridge.getLatestScan(),
+        _bridge.getScanHistory(),
+        _bridge.getApps(),
+        _bridge.getTrustedApps(),
+        _bridge.getWatchStatus(),
+        _bridge.getPermissionStatus(),
+      ]);
+
+      _acknowledgedFirstRun = results[0] as bool;
+      _latestScan = results[1] as ScanSummary?;
+      _history = List<ScanSummary>.unmodifiable(results[2] as List<ScanSummary>);
+      _apps = List<AuditedApp>.unmodifiable(results[3] as List<AuditedApp>);
+      _trustedApps =
+          List<TrustedApp>.unmodifiable(results[4] as List<TrustedApp>);
+      _watchStatus = results[5] as WatchStatus;
+      _permissionStatus = results[6] as PermissionStatusSummary;
+
+      final rawFindings = await _bridge.getFindings(_latestScan?.id);
+      _findings = List<FindingItem>.unmodifiable(_sortFindings(rawFindings));
+    } catch (e) {
+      _errorMessage = 'Could not load security data: $e';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> acknowledgeFirstRun() async {
+    await _bridge.setFirstRunAcknowledged();
+    _acknowledgedFirstRun = true;
+    notifyListeners();
+  }
+
+  Future<void> startScan(ScanType type) async {
+    if (_isScanning) return;
+
+    _errorMessage = null;
+    _isScanning = true;
+    _scanProgress = ScanProgressEvent(
+      scanId: '',
+      step: 'Preparing scan',
+      progress: 0.0,
+      currentLabel: type == ScanType.quick ? 'Quick Scan' : 'Complete Scan',
+      done: false,
+    );
+    notifyListeners();
+
+    await _progressSub?.cancel();
+    _progressSub = _bridge.streamProgress().listen(
+      (event) {
+        _scanProgress = event;
+        if (event.error != null && event.error!.isNotEmpty) {
+          _errorMessage = event.error;
+        }
+        notifyListeners();
+        if (event.done) {
+          _finishScan();
+        }
+      },
+      onError: (Object error) {
+        _errorMessage = 'Scan interrupted: $error';
+        _finishScan();
+      },
+      onDone: () {
+        if (_isScanning) {
+          _finishScan();
+        }
+      },
+    );
+
+    try {
+      final scanId = await _bridge.startScan(type);
+      if (_scanProgress != null && _scanProgress!.scanId.isEmpty) {
+        _scanProgress = ScanProgressEvent(
+          scanId: scanId,
+          step: _scanProgress!.step,
+          progress: _scanProgress!.progress,
+          currentLabel: _scanProgress!.currentLabel,
+          done: _scanProgress!.done,
+          error: _scanProgress!.error,
+        );
+        notifyListeners();
+      }
+    } catch (e) {
+      _errorMessage = 'Could not start scan: $e';
+      await _finishScan();
+    }
+  }
+
+  Future<void> _finishScan() async {
+    await _progressSub?.cancel();
+    _progressSub = null;
+    _isScanning = false;
+    await loadAll();
+  }
+
+  Future<void> cancelScan() async {
+    if (!_isScanning) return;
+    try {
+      await _bridge.cancelScan();
+    } catch (e) {
+      _errorMessage = 'Could not cancel scan: $e';
+    } finally {
+      await _finishScan();
+    }
+  }
+
+  Future<void> trustApp(String packageName) async {
+    try {
+      await _bridge.trustApp(packageName);
+      await loadAll();
+    } catch (e) {
+      _errorMessage = 'Could not trust app: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> untrustApp(String packageName) async {
+    try {
+      await _bridge.untrustApp(packageName);
+      await loadAll();
+    } catch (e) {
+      _errorMessage = 'Could not untrust app: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<bool> openFix(String findingId) async {
+    try {
+      final opened = await _bridge.openFix(findingId);
+      if (opened) {
+        _pendingSettingsRecheck = true;
+      }
+      return opened;
+    } catch (e) {
+      _errorMessage = 'Could not open settings: $e';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> setWatch(bool enabled) async {
+    try {
+      _watchStatus = await _bridge.setWatch(enabled);
+      notifyListeners();
+    } catch (e) {
+      _errorMessage = 'Could not update Live Watch: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteAllData() async {
+    try {
+      await _bridge.deleteAllData();
+      _latestScan = null;
+      _history = const [];
+      _findings = const [];
+      _apps = const [];
+      _trustedApps = const [];
+      _scanProgress = null;
+      _onlineLookupEnabled = false;
+      await loadAll();
+    } catch (e) {
+      _errorMessage = 'Could not delete app data: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> _handleAppResumed() async {
+    if (_isScanning) return;
+    if (_pendingSettingsRecheck) {
+      _pendingSettingsRecheck = false;
+    }
+    await _refreshAfterResume();
+  }
+
+  Future<void> _refreshAfterResume() async {
+    try {
+      final latest = await _bridge.getLatestScan();
+      final rawFindings = await _bridge.getFindings(latest?.id);
+      final perms = await _bridge.getPermissionStatus();
+      final apps = await _bridge.getApps();
+
+      _latestScan = latest;
+      _findings = List<FindingItem>.unmodifiable(_sortFindings(rawFindings));
+      _permissionStatus = perms;
+      _apps = List<AuditedApp>.unmodifiable(apps);
+      notifyListeners();
+    } catch (_) {
+      // Non-fatal on resume; user can manually refresh or rescan.
+    }
+  }
+
+  static List<FindingItem> _sortFindings(List<FindingItem> items) {
+    final copy = List<FindingItem>.from(items);
+    copy.sort((a, b) {
+      final sevCmp = a.severity.index.compareTo(b.severity.index);
+      if (sevCmp != 0) return sevCmp;
+      return a.confidence.index.compareTo(b.confidence.index);
+    });
+    return copy;
+  }
+
+  @override
+  void dispose() {
+    _lifecycleListener?.dispose();
+    _progressSub?.cancel();
+    super.dispose();
+  }
+}

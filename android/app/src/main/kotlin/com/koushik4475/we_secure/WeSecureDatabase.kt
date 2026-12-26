@@ -1,0 +1,592 @@
+package com.koushik4475.we_secure
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+
+class WeSecureDatabase(context: Context) :
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
+
+    companion object {
+        const val DB_NAME = "we_secure.db"
+        const val DB_VERSION = 1
+
+        private const val TABLE_SCAN = "scan"
+        private const val TABLE_APP = "app"
+        private const val TABLE_FINDING = "finding"
+        private const val TABLE_TRUSTED = "trusted"
+        private const val TABLE_EVENT = "event"
+        private const val TABLE_META = "meta"
+
+        private const val META_FIRST_RUN_ACK = "first_run_acknowledged"
+        private const val META_LAST_SCAN_TIME_MS = "last_scan_time_ms"
+        private const val META_WATCH_ENABLED = "watch_enabled"
+    }
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE_SCAN (
+                id TEXT PRIMARY KEY,
+                type INTEGER NOT NULL,
+                started_at_ms INTEGER NOT NULL,
+                finished_at_ms INTEGER,
+                status TEXT NOT NULL,
+                skipped_checks TEXT NOT NULL,
+                critical_count INTEGER NOT NULL DEFAULT 0,
+                high_count INTEGER NOT NULL DEFAULT 0,
+                medium_count INTEGER NOT NULL DEFAULT 0,
+                low_count INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE_APP (
+                package_name TEXT PRIMARY KEY,
+                label TEXT NOT NULL,
+                certificate_hash TEXT NOT NULL,
+                version_code INTEGER NOT NULL,
+                version_name TEXT NOT NULL,
+                install_source TEXT,
+                is_known_store INTEGER NOT NULL,
+                is_system INTEGER NOT NULL,
+                has_launcher INTEGER NOT NULL,
+                has_accessibility INTEGER NOT NULL,
+                has_notification_access INTEGER NOT NULL,
+                is_device_admin INTEGER NOT NULL,
+                has_overlay INTEGER NOT NULL,
+                has_all_files INTEGER NOT NULL,
+                has_camera INTEGER NOT NULL,
+                has_mic INTEGER NOT NULL,
+                has_location INTEGER NOT NULL,
+                is_trusted INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE_FINDING (
+                id TEXT PRIMARY KEY,
+                scan_id TEXT NOT NULL,
+                target TEXT NOT NULL,
+                package_name TEXT,
+                rule_id TEXT NOT NULL,
+                severity INTEGER NOT NULL,
+                confidence INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                evidence TEXT NOT NULL,
+                fix_action TEXT,
+                has_fix_action INTEGER NOT NULL,
+                can_trust INTEGER NOT NULL,
+                status INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX idx_finding_scan_id ON $TABLE_FINDING(scan_id)")
+        db.execSQL("CREATE INDEX idx_finding_pkg ON $TABLE_FINDING(package_name)")
+
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE_TRUSTED (
+                package_name TEXT PRIMARY KEY,
+                label TEXT NOT NULL,
+                certificate_hash TEXT NOT NULL,
+                permissions TEXT NOT NULL,
+                trusted_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE_EVENT (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_at_ms INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                package_name TEXT,
+                details TEXT
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE_META (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Version 1 initial schema.
+    }
+
+    @Synchronized
+    fun upsertScan(scan: ScanSummary) {
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put("id", scan.id)
+            put("type", scan.type.raw)
+            put("started_at_ms", scan.startedAtMs)
+            if (scan.finishedAtMs != null) {
+                put("finished_at_ms", scan.finishedAtMs)
+            } else {
+                putNull("finished_at_ms")
+            }
+            put("status", scan.status)
+            put("skipped_checks", encodeStringList(scan.skippedChecks))
+            put("critical_count", scan.criticalCount)
+            put("high_count", scan.highCount)
+            put("medium_count", scan.mediumCount)
+            put("low_count", scan.lowCount)
+        }
+        db.insertWithOnConflict(TABLE_SCAN, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun getLatestScan(): ScanSummary? {
+        val db = readableDatabase
+        db.rawQuery(
+            "SELECT id, type, started_at_ms, finished_at_ms, status, skipped_checks, critical_count, high_count, medium_count, low_count FROM $TABLE_SCAN ORDER BY started_at_ms DESC LIMIT 1",
+            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return readScanSummary(cursor)
+            }
+        }
+        return null
+    }
+
+    @Synchronized
+    fun getScanHistory(limit: Int = 50): List<ScanSummary> {
+        val db = readableDatabase
+        val list = mutableListOf<ScanSummary>()
+        db.rawQuery(
+            "SELECT id, type, started_at_ms, finished_at_ms, status, skipped_checks, critical_count, high_count, medium_count, low_count FROM $TABLE_SCAN ORDER BY started_at_ms DESC LIMIT ?",
+            arrayOf(limit.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(readScanSummary(cursor))
+            }
+        }
+        return list
+    }
+
+    @Synchronized
+    fun upsertApps(apps: List<AuditedApp>) {
+        if (apps.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (app in apps) {
+                val values = ContentValues().apply {
+                    put("package_name", app.packageName)
+                    put("label", app.label)
+                    put("certificate_hash", app.certificateHash)
+                    put("version_code", app.versionCode)
+                    put("version_name", app.versionName)
+                    if (app.installSource != null) {
+                        put("install_source", app.installSource)
+                    } else {
+                        putNull("install_source")
+                    }
+                    put("is_known_store", if (app.isKnownStore) 1 else 0)
+                    put("is_system", if (app.isSystem) 1 else 0)
+                    put("has_launcher", if (app.hasLauncher) 1 else 0)
+                    put("has_accessibility", if (app.hasAccessibility) 1 else 0)
+                    put("has_notification_access", if (app.hasNotificationAccess) 1 else 0)
+                    put("is_device_admin", if (app.isDeviceAdmin) 1 else 0)
+                    put("has_overlay", if (app.hasOverlay) 1 else 0)
+                    put("has_all_files", if (app.hasAllFiles) 1 else 0)
+                    put("has_camera", if (app.hasCamera) 1 else 0)
+                    put("has_mic", if (app.hasMic) 1 else 0)
+                    put("has_location", if (app.hasLocation) 1 else 0)
+                    put("is_trusted", if (app.isTrusted) 1 else 0)
+                    put("updated_at_ms", app.updatedAtMs)
+                }
+                db.insertWithOnConflict(TABLE_APP, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun getApps(): List<AuditedApp> {
+        val db = readableDatabase
+        val list = mutableListOf<AuditedApp>()
+        db.rawQuery(
+            """
+            SELECT package_name, label, certificate_hash, version_code, version_name, install_source,
+                   is_known_store, is_system, has_launcher, has_accessibility, has_notification_access,
+                   is_device_admin, has_overlay, has_all_files, has_camera, has_mic, has_location,
+                   is_trusted, updated_at_ms
+            FROM $TABLE_APP
+            ORDER BY label COLLATE NOCASE ASC
+            """.trimIndent(),
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(readAuditedApp(cursor))
+            }
+        }
+        return list
+    }
+
+    @Synchronized
+    fun getApp(packageName: String): AuditedApp? {
+        val db = readableDatabase
+        db.rawQuery(
+            """
+            SELECT package_name, label, certificate_hash, version_code, version_name, install_source,
+                   is_known_store, is_system, has_launcher, has_accessibility, has_notification_access,
+                   is_device_admin, has_overlay, has_all_files, has_camera, has_mic, has_location,
+                   is_trusted, updated_at_ms
+            FROM $TABLE_APP
+            WHERE package_name = ?
+            LIMIT 1
+            """.trimIndent(),
+            arrayOf(packageName)
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return readAuditedApp(cursor)
+            }
+        }
+        return null
+    }
+
+    @Synchronized
+    fun replaceFindingsForScan(scanId: String, findings: List<FindingItem>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_FINDING, "scan_id = ?", arrayOf(scanId))
+            for (item in findings) {
+                val values = ContentValues().apply {
+                    put("id", item.id)
+                    put("scan_id", item.scanId)
+                    put("target", item.target)
+                    if (item.packageName != null) {
+                        put("package_name", item.packageName)
+                    } else {
+                        putNull("package_name")
+                    }
+                    put("rule_id", item.ruleId)
+                    put("severity", item.severity.raw)
+                    put("confidence", item.confidence.raw)
+                    put("title", item.title)
+                    put("evidence", item.evidence)
+                    if (item.fixAction != null) {
+                        put("fix_action", item.fixAction)
+                    } else {
+                        putNull("fix_action")
+                    }
+                    put("has_fix_action", if (item.hasFixAction) 1 else 0)
+                    put("can_trust", if (item.canTrust) 1 else 0)
+                    put("status", item.status.raw)
+                }
+                db.insertWithOnConflict(TABLE_FINDING, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun getFindings(scanId: String?): List<FindingItem> {
+        val resolvedScanId = scanId ?: getLatestScan()?.id ?: return emptyList()
+        val db = readableDatabase
+        val list = mutableListOf<FindingItem>()
+        db.rawQuery(
+            """
+            SELECT id, scan_id, target, package_name, rule_id, severity, confidence,
+                   title, evidence, fix_action, has_fix_action, can_trust, status
+            FROM $TABLE_FINDING
+            WHERE scan_id = ?
+            ORDER BY severity ASC, status ASC, title COLLATE NOCASE ASC
+            """.trimIndent(),
+            arrayOf(resolvedScanId)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(readFindingItem(cursor))
+            }
+        }
+        return list
+    }
+
+    @Synchronized
+    fun getFindingById(findingId: String): FindingItem? {
+        val db = readableDatabase
+        db.rawQuery(
+            """
+            SELECT id, scan_id, target, package_name, rule_id, severity, confidence,
+                   title, evidence, fix_action, has_fix_action, can_trust, status
+            FROM $TABLE_FINDING
+            WHERE id = ?
+            LIMIT 1
+            """.trimIndent(),
+            arrayOf(findingId)
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return readFindingItem(cursor)
+            }
+        }
+        return null
+    }
+
+    @Synchronized
+    fun getPreviouslyFlaggedPackages(): Set<String> {
+        val latestId = getLatestScan()?.id ?: return emptySet()
+        val db = readableDatabase
+        val result = mutableSetOf<String>()
+        db.rawQuery(
+            "SELECT DISTINCT package_name FROM $TABLE_FINDING WHERE scan_id = ? AND package_name IS NOT NULL",
+            arrayOf(latestId)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                cursor.getString(0)?.let { result.add(it) }
+            }
+        }
+        return result
+    }
+
+    @Synchronized
+    fun getTrustedApps(): List<TrustedApp> {
+        val db = readableDatabase
+        val list = mutableListOf<TrustedApp>()
+        db.rawQuery(
+            "SELECT package_name, label, certificate_hash, permissions, trusted_at_ms FROM $TABLE_TRUSTED ORDER BY label COLLATE NOCASE ASC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    TrustedApp(
+                        packageName = cursor.getString(0),
+                        label = cursor.getString(1),
+                        certificateHash = cursor.getString(2),
+                        permissions = decodeStringList(cursor.getString(3)),
+                        trustedAtMs = cursor.getLong(4)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    @Synchronized
+    fun getTrustedAppsMap(): Map<String, TrustedApp> {
+        return getTrustedApps().associateBy { it.packageName }
+    }
+
+    @Synchronized
+    fun trustApp(trusted: TrustedApp) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("package_name", trusted.packageName)
+                put("label", trusted.label)
+                put("certificate_hash", trusted.certificateHash)
+                put("permissions", encodeStringList(trusted.permissions))
+                put("trusted_at_ms", trusted.trustedAtMs)
+            }
+            db.insertWithOnConflict(TABLE_TRUSTED, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+
+            val appValues = ContentValues().apply { put("is_trusted", 1) }
+            db.update(TABLE_APP, appValues, "package_name = ?", arrayOf(trusted.packageName))
+
+            val findingValues = ContentValues().apply { put("status", FindingStatus.TRUSTED.raw) }
+            db.update(
+                TABLE_FINDING,
+                findingValues,
+                "package_name = ? AND status = ?",
+                arrayOf(trusted.packageName, FindingStatus.OPEN.raw.toString())
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        logEvent("APP_TRUSTED", trusted.packageName, "Trusted with cert ${trusted.certificateHash.take(12)}")
+    }
+
+    @Synchronized
+    fun untrustApp(packageName: String) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_TRUSTED, "package_name = ?", arrayOf(packageName))
+            val appValues = ContentValues().apply { put("is_trusted", 0) }
+            db.update(TABLE_APP, appValues, "package_name = ?", arrayOf(packageName))
+
+            val findingValues = ContentValues().apply { put("status", FindingStatus.OPEN.raw) }
+            db.update(
+                TABLE_FINDING,
+                findingValues,
+                "package_name = ? AND status = ?",
+                arrayOf(packageName, FindingStatus.TRUSTED.raw.toString())
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        logEvent("APP_UNTRUSTED", packageName, null)
+    }
+
+    @Synchronized
+    fun logEvent(eventType: String, packageName: String? = null, details: String? = null) {
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put("created_at_ms", System.currentTimeMillis())
+            put("event_type", eventType)
+            if (packageName != null) put("package_name", packageName) else putNull("package_name")
+            if (details != null) put("details", details) else putNull("details")
+        }
+        db.insert(TABLE_EVENT, null, values)
+    }
+
+    @Synchronized
+    fun hasAcknowledgedFirstRun(): Boolean = getMeta(META_FIRST_RUN_ACK) == "true"
+
+    @Synchronized
+    fun setFirstRunAcknowledged() {
+        setMeta(META_FIRST_RUN_ACK, "true")
+    }
+
+    @Synchronized
+    fun getLastScanTimeMs(): Long = getMeta(META_LAST_SCAN_TIME_MS)?.toLongOrNull() ?: 0L
+
+    @Synchronized
+    fun setLastScanTimeMs(timeMs: Long) {
+        setMeta(META_LAST_SCAN_TIME_MS, timeMs.toString())
+    }
+
+    @Synchronized
+    fun isWatchEnabled(): Boolean = getMeta(META_WATCH_ENABLED) == "true"
+
+    @Synchronized
+    fun setWatchEnabled(enabled: Boolean) {
+        setMeta(META_WATCH_ENABLED, enabled.toString())
+    }
+
+    @Synchronized
+    fun deleteAllData() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_FINDING, null, null)
+            db.delete(TABLE_SCAN, null, null)
+            db.delete(TABLE_APP, null, null)
+            db.delete(TABLE_TRUSTED, null, null)
+            db.delete(TABLE_EVENT, null, null)
+            db.delete(TABLE_META, null, null)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun getMeta(key: String): String? {
+        val db = readableDatabase
+        db.rawQuery("SELECT value FROM $TABLE_META WHERE key = ? LIMIT 1", arrayOf(key)).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return cursor.getString(0)
+            }
+        }
+        return null
+    }
+
+    private fun setMeta(key: String, value: String) {
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put("key", key)
+            put("value", value)
+        }
+        db.insertWithOnConflict(TABLE_META, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun readScanSummary(cursor: android.database.Cursor): ScanSummary {
+        val finishedAtMs = if (cursor.isNull(3)) null else cursor.getLong(3)
+        return ScanSummary(
+            id = cursor.getString(0),
+            type = ScanType.ofRaw(cursor.getInt(1)) ?: ScanType.QUICK,
+            startedAtMs = cursor.getLong(2),
+            finishedAtMs = finishedAtMs,
+            status = cursor.getString(4),
+            skippedChecks = decodeStringList(cursor.getString(5)),
+            criticalCount = cursor.getLong(6),
+            highCount = cursor.getLong(7),
+            mediumCount = cursor.getLong(8),
+            lowCount = cursor.getLong(9)
+        )
+    }
+
+    private fun readAuditedApp(cursor: android.database.Cursor): AuditedApp {
+        return AuditedApp(
+            packageName = cursor.getString(0),
+            label = cursor.getString(1),
+            certificateHash = cursor.getString(2),
+            versionCode = cursor.getLong(3),
+            versionName = cursor.getString(4),
+            installSource = if (cursor.isNull(5)) null else cursor.getString(5),
+            isKnownStore = cursor.getInt(6) == 1,
+            isSystem = cursor.getInt(7) == 1,
+            hasLauncher = cursor.getInt(8) == 1,
+            hasAccessibility = cursor.getInt(9) == 1,
+            hasNotificationAccess = cursor.getInt(10) == 1,
+            isDeviceAdmin = cursor.getInt(11) == 1,
+            hasOverlay = cursor.getInt(12) == 1,
+            hasAllFiles = cursor.getInt(13) == 1,
+            hasCamera = cursor.getInt(14) == 1,
+            hasMic = cursor.getInt(15) == 1,
+            hasLocation = cursor.getInt(16) == 1,
+            isTrusted = cursor.getInt(17) == 1,
+            updatedAtMs = cursor.getLong(18)
+        )
+    }
+
+    private fun readFindingItem(cursor: android.database.Cursor): FindingItem {
+        return FindingItem(
+            id = cursor.getString(0),
+            scanId = cursor.getString(1),
+            target = cursor.getString(2),
+            packageName = if (cursor.isNull(3)) null else cursor.getString(3),
+            ruleId = cursor.getString(4),
+            severity = Severity.ofRaw(cursor.getInt(5)) ?: Severity.LOW,
+            confidence = Confidence.ofRaw(cursor.getInt(6)) ?: Confidence.POSSIBLE,
+            title = cursor.getString(7),
+            evidence = cursor.getString(8),
+            fixAction = if (cursor.isNull(9)) null else cursor.getString(9),
+            hasFixAction = cursor.getInt(10) == 1,
+            canTrust = cursor.getInt(11) == 1,
+            status = FindingStatus.ofRaw(cursor.getInt(12)) ?: FindingStatus.OPEN
+        )
+    }
+
+    private fun encodeStringList(items: List<String>): String {
+        val arr = JSONArray()
+        for (item in items) {
+            arr.put(item)
+        }
+        return arr.toString()
+    }
+
+    private fun decodeStringList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i -> arr.getString(i) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}

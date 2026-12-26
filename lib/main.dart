@@ -1,0 +1,171 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'screens/apps_screen.dart';
+import 'screens/first_run_screen.dart';
+import 'screens/history_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/results_screen.dart';
+import 'screens/scan_progress_screen.dart';
+import 'screens/settings_screen.dart';
+import 'state/we_secure_controller.dart';
+import 'theme/app_theme.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const WeSecureApp());
+}
+
+class WeSecureApp extends StatefulWidget {
+  const WeSecureApp({
+    super.key,
+    this.controller,
+  });
+
+  final WeSecureController? controller;
+
+  @override
+  State<WeSecureApp> createState() => _WeSecureAppState();
+}
+
+class _WeSecureAppState extends State<WeSecureApp> {
+  late final WeSecureController _controller;
+  late final bool _ownsController;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownsController = widget.controller == null;
+    _controller = widget.controller ?? WeSecureController();
+    _controller.loadAll();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsController) {
+      _controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'We-Secure',
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: ThemeMode.system,
+      home: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          if (_controller.isLoading && !_controller.acknowledgedFirstRun) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (!_controller.acknowledgedFirstRun) {
+            return FirstRunScreen(controller: _controller);
+          }
+
+          if (_controller.isScanning) {
+            return ScanProgressScreen(controller: _controller);
+          }
+
+          return MainShell(controller: _controller);
+        },
+      ),
+    );
+  }
+}
+
+class MainShell extends StatefulWidget {
+  const MainShell({
+    super.key,
+    required this.controller,
+  });
+
+  final WeSecureController controller;
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _selectedIndex = 0;
+
+  static const _titles = [
+    'We-Secure',
+    'Results',
+    'Audited Apps',
+    'Scan History',
+    'Settings',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      HomeScreen(
+        controller: widget.controller,
+        onOpenResults: () => setState(() => _selectedIndex = 1),
+      ),
+      ResultsScreen(controller: widget.controller),
+      AppsScreen(controller: widget.controller),
+      HistoryScreen(controller: widget.controller),
+      SettingsScreen(controller: widget.controller),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_titles[_selectedIndex]),
+      ),
+      body: Column(
+        children: [
+          if (widget.controller.errorMessage != null)
+            MaterialBanner(
+              content: Text(widget.controller.errorMessage!),
+              actions: [
+                TextButton(
+                  onPressed: widget.controller.clearError,
+                  child: const Text('Dismiss'),
+                ),
+              ],
+            ),
+          Expanded(child: pages[_selectedIndex]),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() => _selectedIndex = index);
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment_rounded),
+            label: 'Results',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.apps_outlined),
+            selectedIcon: Icon(Icons.apps_rounded),
+            label: 'Apps',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history_rounded),
+            label: 'History',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings_rounded),
+            label: 'Settings',
+          ),
+        ],
+      ),
+    );
+  }
+}

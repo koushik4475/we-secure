@@ -1,0 +1,237 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../bridge/we_secure_api.g.dart';
+import '../state/we_secure_controller.dart';
+
+enum AppFilter {
+  all('All'),
+  accessibility('Accessibility'),
+  notifications('Notifications'),
+  admin('Admin'),
+  overlay('Overlay'),
+  allFiles('All-Files'),
+  unknownSource('Unknown Source'),
+  trusted('Trusted');
+
+  const AppFilter(this.label);
+  final String label;
+}
+
+class AppsScreen extends StatefulWidget {
+  const AppsScreen({
+    super.key,
+    required this.controller,
+  });
+
+  final WeSecureController controller;
+
+  @override
+  State<AppsScreen> createState() => _AppsScreenState();
+}
+
+class _AppsScreenState extends State<AppsScreen> {
+  AppFilter _selectedFilter = AppFilter.all;
+
+  List<AuditedApp> _filterApps(List<AuditedApp> apps) {
+    switch (_selectedFilter) {
+      case AppFilter.all:
+        return apps;
+      case AppFilter.accessibility:
+        return apps.where((a) => a.hasAccessibility).toList();
+      case AppFilter.notifications:
+        return apps.where((a) => a.hasNotificationAccess).toList();
+      case AppFilter.admin:
+        return apps.where((a) => a.isDeviceAdmin).toList();
+      case AppFilter.overlay:
+        return apps.where((a) => a.hasOverlay).toList();
+      case AppFilter.allFiles:
+        return apps.where((a) => a.hasAllFiles).toList();
+      case AppFilter.unknownSource:
+        return apps.where((a) => !a.isKnownStore && !a.isSystem).toList();
+      case AppFilter.trusted:
+        return apps.where((a) => a.isTrusted).toList();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final filtered = _filterApps(widget.controller.apps);
+
+    return Column(
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Row(
+            children: AppFilter.values.map((filter) {
+              final selected = _selectedFilter == filter;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Semantics(
+                  button: true,
+                  selected: selected,
+                  label: 'Filter apps by ${filter.label}',
+                  child: FilterChip(
+                    label: Text(filter.label),
+                    selected: selected,
+                    onSelected: (_) {
+                      setState(() => _selectedFilter = filter);
+                    },
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      widget.controller.apps.isEmpty
+                          ? 'No audited apps yet. Run a scan from Home.'
+                          : 'No apps match the "${_selectedFilter.label}" filter.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: widget.controller.loadAll,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final app = filtered[index];
+                      return _AppCard(
+                        app: app,
+                        onToggleTrust: () {
+                          if (app.isTrusted) {
+                            widget.controller.untrustApp(app.packageName);
+                          } else {
+                            widget.controller.trustApp(app.packageName);
+                          }
+                        },
+                      );
+                    },
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AppCard extends StatelessWidget {
+  const _AppCard({
+    required this.app,
+    required this.onToggleTrust,
+  });
+
+  final AuditedApp app;
+  final VoidCallback onToggleTrust;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    final tags = <String>[
+      if (app.hasAccessibility) 'Accessibility',
+      if (app.hasNotificationAccess) 'Notifications',
+      if (app.isDeviceAdmin) 'Device Admin',
+      if (app.hasOverlay) 'Overlay',
+      if (app.hasAllFiles) 'All-Files',
+      if (!app.isKnownStore && !app.isSystem) 'Unknown Source',
+      if (app.isTrusted) 'Trusted',
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        app.label,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${app.packageName} • v${app.versionName}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        app.isSystem
+                            ? 'System app'
+                            : (app.installSource ?? 'Unknown install source'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  label: app.isTrusted
+                      ? 'Untrust ${app.label}'
+                      : 'Trust ${app.label}',
+                  child: TextButton(
+                    onPressed: onToggleTrust,
+                    child: Text(app.isTrusted ? 'Untrust' : 'Trust'),
+                  ),
+                ),
+              ],
+            ),
+            if (tags.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: tags
+                    .map(
+                      (tag) => Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: colorScheme.secondaryContainer
+                              .withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          tag,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onSecondaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,294 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../bridge/we_secure_api.g.dart';
+import '../state/we_secure_controller.dart';
+import '../theme/app_theme.dart';
+
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenResults,
+  });
+
+  final WeSecureController controller;
+  final VoidCallback onOpenResults;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final latestScan = controller.latestScan;
+    final watchStatus = controller.watchStatus;
+
+    final openFindings = controller.findings
+        .where((f) => f.status == FindingStatus.open)
+        .toList();
+
+    final counts = <Severity, int>{
+      Severity.critical:
+          openFindings.where((f) => f.severity == Severity.critical).length,
+      Severity.high:
+          openFindings.where((f) => f.severity == Severity.high).length,
+      Severity.medium:
+          openFindings.where((f) => f.severity == Severity.medium).length,
+      Severity.low:
+          openFindings.where((f) => f.severity == Severity.low).length,
+    };
+
+    return RefreshIndicator(
+      onRefresh: controller.loadAll,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.schedule_rounded,
+                          size: 20, color: colorScheme.primary),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Latest Scan',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    latestScan == null
+                        ? 'No scan run yet'
+                        : '${latestScan.type == ScanType.quick ? 'Quick Scan' : 'Complete Scan'} • ${_formatTimestamp(latestScan.finishedAtMs ?? latestScan.startedAtMs)}',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (latestScan != null &&
+                      latestScan.skippedChecks.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Semantics(
+                      label:
+                          '${latestScan.skippedChecks.length} checks were not checked',
+                      child: InkWell(
+                        onTap: onOpenResults,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryContainer
+                                .withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.help_outline_rounded,
+                                  size: 18,
+                                  color: colorScheme.onSecondaryContainer),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  '${latestScan.skippedChecks.length} check(s) could not run (Not checked). Tap Results to review.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colorScheme.onSecondaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          label: 'Start Quick Scan',
+                          child: FilledButton.icon(
+                            onPressed: controller.isScanning
+                                ? null
+                                : () => controller.startScan(ScanType.quick),
+                            icon: const Icon(Icons.bolt_rounded),
+                            label: const Text('Quick Scan'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          label: 'Start Complete Scan',
+                          child: OutlinedButton.icon(
+                            onPressed: controller.isScanning
+                                ? null
+                                : () => controller.startScan(ScanType.complete),
+                            icon: const Icon(Icons.manage_search_rounded),
+                            label: const Text('Complete Scan'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Open Findings Summary',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: onOpenResults,
+                        child: const Text('View Results'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    childAspectRatio: 2.3,
+                    children: Severity.values.map((severity) {
+                      final count = counts[severity] ?? 0;
+                      final fg = severityColor(severity, colorScheme);
+                      final bg = severityBackgroundColor(severity, colorScheme);
+                      final label = severityLabel(severity);
+
+                      return Semantics(
+                        label: '$label severity: $count open findings',
+                        child: InkWell(
+                          onTap: onOpenResults,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: bg,
+                              borderRadius: BorderRadius.circular(12),
+                              border:
+                                  Border.all(color: fg.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(severityIcon(severity), color: fg),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        label,
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                          color: fg,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        '$count',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primaryContainer.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      watchStatus?.enabled == true
+                          ? Icons.visibility_rounded
+                          : Icons.visibility_off_outlined,
+                      color: colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Live Watch',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          watchStatus?.statusText ??
+                              'Live Watch status unavailable.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatTimestamp(int ms) {
+  final dt = DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+  final y = dt.year.toString().padLeft(4, '0');
+  final m = dt.month.toString().padLeft(2, '0');
+  final d = dt.day.toString().padLeft(2, '0');
+  final hh = dt.hour.toString().padLeft(2, '0');
+  final mm = dt.minute.toString().padLeft(2, '0');
+  return '$y-$m-$d $hh:$mm';
+}

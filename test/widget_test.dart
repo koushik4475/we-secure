@@ -1,0 +1,382 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:we_secure/bridge/we_secure_api.g.dart';
+import 'package:we_secure/main.dart';
+import 'package:we_secure/state/we_secure_controller.dart';
+
+class FakeWeSecureBridge implements WeSecureBridge {
+  bool firstRunAcknowledged = false;
+  bool deleteAllDataCalled = false;
+  String? lastOpenedFixId;
+  String? lastTrustedPackage;
+
+  ScanSummary? latestScan;
+  List<ScanSummary> history = [];
+  List<FindingItem> findings = [];
+  List<AuditedApp> apps = [];
+  List<TrustedApp> trustedApps = [];
+  WatchStatus watchStatus = WatchStatus(
+    enabled: false,
+    supportedInBuild: false,
+    statusText: 'Live Watch is planned for Phase 4 and not active in this build.',
+  );
+  PermissionStatusSummary permissionStatus = PermissionStatusSummary(
+    queryAllPackagesGranted: true,
+    notificationsGranted: false,
+    usageAccessGranted: false,
+    allFilesAccessGranted: false,
+  );
+
+  final StreamController<ScanProgressEvent> _progressController =
+      StreamController<ScanProgressEvent>.broadcast();
+
+  @override
+  Future<void> cancelScan() async {}
+
+  @override
+  Future<void> deleteAllData() async {
+    deleteAllDataCalled = true;
+    latestScan = null;
+    history = [];
+    findings = [];
+    apps = [];
+    trustedApps = [];
+  }
+
+  @override
+  Future<List<AuditedApp>> getApps() async => apps;
+
+  @override
+  Future<List<FindingItem>> getFindings(String? scanId) async => findings;
+
+  @override
+  Future<ScanSummary?> getLatestScan() async => latestScan;
+
+  @override
+  Future<PermissionStatusSummary> getPermissionStatus() async =>
+      permissionStatus;
+
+  @override
+  Future<List<ScanSummary>> getScanHistory() async => history;
+
+  @override
+  Future<List<TrustedApp>> getTrustedApps() async => trustedApps;
+
+  @override
+  Future<WatchStatus> getWatchStatus() async => watchStatus;
+
+  @override
+  Future<bool> hasAcknowledgedFirstRun() async => firstRunAcknowledged;
+
+  @override
+  Future<bool> openFix(String findingId) async {
+    lastOpenedFixId = findingId;
+    return true;
+  }
+
+  @override
+  Future<void> setFirstRunAcknowledged() async {
+    firstRunAcknowledged = true;
+  }
+
+  @override
+  Future<WatchStatus> setWatch(bool enabled) async {
+    watchStatus = WatchStatus(
+      enabled: enabled,
+      supportedInBuild: watchStatus.supportedInBuild,
+      statusText: watchStatus.statusText,
+    );
+    return watchStatus;
+  }
+
+  @override
+  Future<String> startScan(ScanType type) async {
+    _progressController.add(
+      ScanProgressEvent(
+        scanId: 'scan-1',
+        step: 'Complete',
+        progress: 1.0,
+        currentLabel: 'Done',
+        done: true,
+      ),
+    );
+    return 'scan-1';
+  }
+
+  @override
+  Stream<ScanProgressEvent> streamProgress() => _progressController.stream;
+
+  @override
+  Future<void> trustApp(String packageName) async {
+    lastTrustedPackage = packageName;
+  }
+
+  @override
+  Future<void> untrustApp(String packageName) async {}
+
+  void dispose() {
+    _progressController.close();
+  }
+}
+
+void main() {
+  testWidgets('First Run shows honest limitations and Start Quick Scan CTA',
+      (WidgetTester tester) async {
+    final bridge = FakeWeSecureBridge()..firstRunAcknowledged = false;
+    final controller = WeSecureController(bridge: bridge);
+    addTearDown(() {
+      controller.dispose();
+      bridge.dispose();
+    });
+
+    await tester.pumpWidget(WeSecureApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('What We-Secure checks'), findsOneWidget);
+    expect(find.text('What We-Secure cannot do'), findsOneWidget);
+    expect(
+      find.textContaining('cannot block attacks or exploits'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('cannot catch all spyware'), findsOneWidget);
+    expect(find.text('Start Quick Scan'), findsOneWidget);
+  });
+
+  testWidgets('Results sorts findings by severity and renders Not checked section',
+      (WidgetTester tester) async {
+    final bridge = FakeWeSecureBridge()
+      ..firstRunAcknowledged = true
+      ..latestScan = ScanSummary(
+        id: 'scan-1',
+        type: ScanType.quick,
+        startedAtMs: 1700000000000,
+        finishedAtMs: 1700000005000,
+        status: 'completed',
+        skippedChecks: [
+          'Usage access stats: Usage Access permission not granted',
+          'All-files indicator scan: All-Files access not granted',
+        ],
+        criticalCount: 1,
+        highCount: 0,
+        mediumCount: 0,
+        lowCount: 1,
+      )
+      ..findings = [
+        FindingItem(
+          id: 'f-low',
+          scanId: 'scan-1',
+          target: 'Device Setting',
+          ruleId: 'R_LOW',
+          severity: Severity.low,
+          confidence: Confidence.possible,
+          title: 'Low Severity Finding',
+          evidence: 'Low evidence',
+          hasFixAction: false,
+          canTrust: false,
+          status: FindingStatus.open,
+        ),
+        FindingItem(
+          id: 'f-crit',
+          scanId: 'scan-1',
+          target: 'Tracker App',
+          packageName: 'com.example.tracker',
+          ruleId: 'R_CRIT',
+          severity: Severity.critical,
+          confidence: Confidence.confirmed,
+          title: 'Critical Severity Finding',
+          evidence: 'Critical evidence',
+          hasFixAction: true,
+          canTrust: true,
+          status: FindingStatus.open,
+        ),
+      ];
+
+    final controller = WeSecureController(bridge: bridge);
+    addTearDown(() {
+      controller.dispose();
+      bridge.dispose();
+    });
+
+    await tester.pumpWidget(WeSecureApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Results'));
+    await tester.pumpAndSettle();
+
+    final critTop = tester.getTopLeft(find.text('Critical Severity Finding')).dy;
+    final lowTop = tester.getTopLeft(find.text('Low Severity Finding')).dy;
+    expect(critTop, lessThan(lowTop));
+
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Possible'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Not checked'), 200);
+    expect(find.text('Not checked'), findsOneWidget);
+    expect(
+      find.textContaining('Usage access stats: Usage Access permission not granted'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Finding Detail shows safety notice and fix button',
+      (WidgetTester tester) async {
+    final bridge = FakeWeSecureBridge()
+      ..firstRunAcknowledged = true
+      ..latestScan = ScanSummary(
+        id: 'scan-1',
+        type: ScanType.quick,
+        startedAtMs: 1700000000000,
+        finishedAtMs: 1700000005000,
+        status: 'completed',
+        skippedChecks: [],
+        criticalCount: 1,
+        highCount: 0,
+        mediumCount: 0,
+        lowCount: 0,
+      )
+      ..findings = [
+        FindingItem(
+          id: 'f-1',
+          scanId: 'scan-1',
+          target: 'Suspicious Accessibility App',
+          packageName: 'com.example.spy',
+          ruleId: 'R_ACC',
+          severity: Severity.critical,
+          confidence: Confidence.likely,
+          title: 'Accessibility Service Enabled',
+          evidence: 'This app can read screen content.',
+          hasFixAction: true,
+          canTrust: true,
+          status: FindingStatus.open,
+        ),
+      ];
+
+    final controller = WeSecureController(bridge: bridge);
+    addTearDown(() {
+      controller.dispose();
+      bridge.dispose();
+    });
+
+    await tester.pumpWidget(WeSecureApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Results'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Accessibility Service Enabled'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Safety notice'), findsOneWidget);
+    expect(
+      find.textContaining('partner or family member may be watching'),
+      findsOneWidget,
+    );
+    expect(find.text('Open Fix in Settings'), findsOneWidget);
+    expect(find.text('Trust this app'), findsOneWidget);
+
+    await tester.tap(find.text('Open Fix in Settings'));
+    await tester.pumpAndSettle();
+    expect(bridge.lastOpenedFixId, 'f-1');
+  });
+
+  testWidgets('Apps screen filters by Accessibility chip',
+      (WidgetTester tester) async {
+    final bridge = FakeWeSecureBridge()
+      ..firstRunAcknowledged = true
+      ..apps = [
+        AuditedApp(
+          packageName: 'com.example.normal',
+          label: 'Normal App',
+          certificateHash: 'abc',
+          versionCode: 1,
+          versionName: '1.0',
+          installSource: 'Google Play',
+          isKnownStore: true,
+          isSystem: false,
+          hasLauncher: true,
+          hasAccessibility: false,
+          hasNotificationAccess: false,
+          isDeviceAdmin: false,
+          hasOverlay: false,
+          hasAllFiles: false,
+          hasCamera: false,
+          hasMic: false,
+          hasLocation: false,
+          isTrusted: false,
+          updatedAtMs: 1700000000000,
+        ),
+        AuditedApp(
+          packageName: 'com.example.access',
+          label: 'Helper App',
+          certificateHash: 'def',
+          versionCode: 2,
+          versionName: '2.0',
+          installSource: null,
+          isKnownStore: false,
+          isSystem: false,
+          hasLauncher: true,
+          hasAccessibility: true,
+          hasNotificationAccess: false,
+          isDeviceAdmin: false,
+          hasOverlay: false,
+          hasAllFiles: false,
+          hasCamera: false,
+          hasMic: false,
+          hasLocation: false,
+          isTrusted: false,
+          updatedAtMs: 1700000000000,
+        ),
+      ];
+
+    final controller = WeSecureController(bridge: bridge);
+    addTearDown(() {
+      controller.dispose();
+      bridge.dispose();
+    });
+
+    await tester.pumpWidget(WeSecureApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Apps'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Normal App'), findsOneWidget);
+    expect(find.text('Helper App'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilterChip, 'Accessibility'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Normal App'), findsNothing);
+    expect(find.text('Helper App'), findsOneWidget);
+  });
+
+  testWidgets('Settings Delete all app data shows confirmation dialog',
+      (WidgetTester tester) async {
+    final bridge = FakeWeSecureBridge()..firstRunAcknowledged = true;
+    final controller = WeSecureController(bridge: bridge);
+    addTearDown(() {
+      controller.dispose();
+      bridge.dispose();
+    });
+
+    await tester.pumpWidget(WeSecureApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete all app data'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delete all app data?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await tester.pumpAndSettle();
+
+    expect(bridge.deleteAllDataCalled, isTrue);
+  });
+}
