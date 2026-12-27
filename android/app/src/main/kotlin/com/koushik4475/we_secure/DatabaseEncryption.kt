@@ -74,7 +74,7 @@ internal object DatabaseEncryption {
         check(!pending.exists() || pending.delete()) { "Could not clear an interrupted database migration" }
         // Android may reject ATTACH for a path that does not exist yet. Create the
         // encrypted target through SQLCipher first, then export into that database.
-        SQLiteDatabase.openOrCreateDatabase(pending, passphrase, null).close()
+        SQLiteDatabase.openOrCreateDatabase(pending, passphrase, null, null).close()
         val plaintext = SQLiteDatabase.openDatabase(
             legacy.absolutePath,
             byteArrayOf(),
