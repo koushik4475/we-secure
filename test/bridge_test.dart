@@ -23,9 +23,7 @@ void main() {
     messenger.setMockMessageHandler(streamProgressChannel, null);
   });
 
-  test(
-      'PigeonWeSecureBridge startScan, streamProgress, and getLatestCompletedScan work end-to-end via real Pigeon codec',
-      () async {
+  test('PigeonWeSecureBridge startScan, streamProgress, and getLatestCompletedScan work end-to-end via real Pigeon codec', () async {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
@@ -52,22 +50,28 @@ void main() {
 
     ScanType? capturedType;
 
-    messenger.setMockMessageHandler(startScanChannel, (ByteData? message) async {
+    messenger.setMockMessageHandler(startScanChannel, (
+      ByteData? message,
+    ) async {
       final args =
           WeSecureHostApi.pigeonChannelCodec.decodeMessage(message) as List?;
       capturedType = args?[0] as ScanType?;
-      return WeSecureHostApi.pigeonChannelCodec
-          .encodeMessage(<Object?>['scan-real-1']);
+      return WeSecureHostApi.pigeonChannelCodec.encodeMessage(<Object?>[
+        'scan-real-1',
+      ]);
     });
 
-    messenger.setMockMessageHandler(getLatestCompletedChannel,
-        (ByteData? message) async {
-      return WeSecureHostApi.pigeonChannelCodec
-          .encodeMessage(<Object?>[expectedSummary]);
+    messenger.setMockMessageHandler(getLatestCompletedChannel, (
+      ByteData? message,
+    ) async {
+      return WeSecureHostApi.pigeonChannelCodec.encodeMessage(<Object?>[
+        expectedSummary,
+      ]);
     });
 
-    messenger.setMockMessageHandler(streamProgressChannel,
-        (ByteData? message) async {
+    messenger.setMockMessageHandler(streamProgressChannel, (
+      ByteData? message,
+    ) async {
       final call = pigeonMethodCodec.decodeMethodCall(message);
       if (call.method == 'listen') {
         scheduleMicrotask(() {

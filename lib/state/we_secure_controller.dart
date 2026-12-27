@@ -15,6 +15,8 @@ abstract class WeSecureBridge {
   Future<List<FindingItem>> getFindings(String? scanId);
   Future<List<AuditedApp>> getApps();
   Future<List<TrustedApp>> getTrustedApps();
+  Future<void> acknowledgeFinding(String findingId);
+  Future<void> openPrivacySettings();
   Future<void> trustApp(String packageName);
   Future<void> untrustApp(String packageName);
   Future<bool> openFix(String findingId);
@@ -32,7 +34,7 @@ abstract class WeSecureBridge {
 /// Production bridge wrapping the Pigeon-generated host API and event stream.
 class PigeonWeSecureBridge implements WeSecureBridge {
   PigeonWeSecureBridge({WeSecureHostApi? hostApi})
-      : _hostApi = hostApi ?? WeSecureHostApi();
+    : _hostApi = hostApi ?? WeSecureHostApi();
 
   final WeSecureHostApi _hostApi;
 
@@ -61,6 +63,13 @@ class PigeonWeSecureBridge implements WeSecureBridge {
 
   @override
   Future<List<TrustedApp>> getTrustedApps() => _hostApi.getTrustedApps();
+
+  @override
+  Future<void> acknowledgeFinding(String findingId) =>
+      _hostApi.acknowledgeFinding(findingId);
+
+  @override
+  Future<void> openPrivacySettings() => _hostApi.openPrivacySettings();
 
   @override
   Future<void> trustApp(String packageName) => _hostApi.trustApp(packageName);
@@ -106,10 +115,8 @@ class PigeonWeSecureBridge implements WeSecureBridge {
 /// Central application state controller for We-Secure.
 class WeSecureController extends ChangeNotifier {
   WeSecureController({WeSecureBridge? bridge})
-      : _bridge = bridge ?? PigeonWeSecureBridge() {
-    _lifecycleListener = AppLifecycleListener(
-      onResume: _handleAppResumed,
-    );
+    : _bridge = bridge ?? PigeonWeSecureBridge() {
+    _lifecycleListener = AppLifecycleListener(onResume: _handleAppResumed);
   }
 
   final WeSecureBridge _bridge;
@@ -157,7 +164,10 @@ class WeSecureController extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _loadGeneration = 0;
+
   Future<void> loadAll() async {
+    final generation = ++_loadGeneration;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -174,31 +184,44 @@ class WeSecureController extends ChangeNotifier {
         _bridge.getPermissionStatus(),
       ]);
 
+      if (_disposed || generation != _loadGeneration) return;
       _acknowledgedFirstRun = results[0] as bool;
       _latestScan = results[1] as ScanSummary?;
       _latestCompletedScan = results[2] as ScanSummary?;
-      _history = List<ScanSummary>.unmodifiable(results[3] as List<ScanSummary>);
+      _history = List<ScanSummary>.unmodifiable(
+        results[3] as List<ScanSummary>,
+      );
       _apps = List<AuditedApp>.unmodifiable(results[4] as List<AuditedApp>);
-      _trustedApps =
-          List<TrustedApp>.unmodifiable(results[5] as List<TrustedApp>);
+      _trustedApps = List<TrustedApp>.unmodifiable(
+        results[5] as List<TrustedApp>,
+      );
       _watchStatus = results[6] as WatchStatus;
       _permissionStatus = results[7] as PermissionStatusSummary;
 
       if (_latestCompletedScan != null) {
-        final rawFindings =
-            await _bridge.getFindings(_latestCompletedScan!.id);
+        final rawFindings = await _bridge.getFindings(_latestCompletedScan!.id);
+        if (_disposed || generation != _loadGeneration) return;
         _findings = List<FindingItem>.unmodifiable(_sortFindings(rawFindings));
       } else {
         _findings = const [];
       }
     } catch (e) {
-      _errorMessage = 'Could not load security data: $e';
+      if (generation == _loadGeneration) {
+        _errorMessage = 'Could not load security data.';
+      }
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (generation == _loadGeneration) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
 
-    unawaited(checkForUpdate(force: false));
+    if (!_disposed &&
+        _acknowledgedFirstRun &&
+        _updateInfo == null &&
+        generation == _loadGeneration) {
+      unawaited(checkForUpdate(force: false));
+    }
   }
 
   Future<void> checkForUpdate({bool force = false}) async {
@@ -251,20 +274,24 @@ class WeSecureController extends ChangeNotifier {
     notifyListeners();
 
     await _progressSub?.cancel();
+    String? activeId;
+    final early = <String, ScanProgressEvent>{};
+    void receive(ScanProgressEvent event) {
+      if (!_isScanning || _disposed) return;
+      if (activeId == null) {
+        early[event.scanId] = event;
+        return;
+      }
+      if (activeId != event.scanId) return;
+      _scanProgress = event;
+      notifyListeners();
+      if (event.done) unawaited(_finishScan(event.error));
+    }
+
     _progressSub = _bridge.streamProgress().listen(
-      (event) {
-        _scanProgress = event;
-        if (event.error != null && event.error!.isNotEmpty) {
-          _errorMessage = event.error;
-        }
-        notifyListeners();
-        if (event.done) {
-          _finishScan();
-        }
-      },
+      receive,
       onError: (Object error) {
-        _errorMessage = 'Scan interrupted: $error';
-        _finishScan();
+        _finishScan('Scan interrupted. Please retry.');
       },
       onDone: () {
         if (_isScanning) {
@@ -275,7 +302,13 @@ class WeSecureController extends ChangeNotifier {
 
     try {
       final scanId = await _bridge.startScan(type);
-      if (_scanProgress != null && _scanProgress!.scanId.isEmpty) {
+      if (_disposed || !_isScanning) return;
+      activeId = scanId;
+      final pending = early[scanId];
+      early.clear();
+      if (pending != null) {
+        receive(pending);
+      } else if (_scanProgress != null && _scanProgress!.scanId.isEmpty) {
         _scanProgress = ScanProgressEvent(
           scanId: scanId,
           step: _scanProgress!.step,
@@ -287,16 +320,24 @@ class WeSecureController extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      _errorMessage = 'Could not start scan: $e';
-      await _finishScan();
+      await _finishScan(
+        'Could not start the audit. Check for an active scan and retry.',
+      );
     }
   }
 
-  Future<void> _finishScan() async {
-    await _progressSub?.cancel();
-    _progressSub = null;
+  Future<void> _finishScan([String? error]) async {
+    if (!_isScanning) return;
     _isScanning = false;
+    final subscription = _progressSub;
+    _progressSub = null;
+    await subscription?.cancel();
+    if (_disposed) return;
     await loadAll();
+    if (error != null && error.isNotEmpty) {
+      _errorMessage = error;
+      notifyListeners();
+    }
   }
 
   Future<void> cancelScan() async {
@@ -307,6 +348,30 @@ class WeSecureController extends ChangeNotifier {
       _errorMessage = 'Could not cancel scan: $e';
     } finally {
       await _finishScan();
+    }
+  }
+
+  Future<List<FindingItem>> findingsAt(String scanId) =>
+      _bridge.getFindings(scanId);
+
+  Future<void> acknowledgeFinding(String findingId) async {
+    try {
+      await _bridge.acknowledgeFinding(findingId);
+      await loadAll();
+    } catch (_) {
+      _errorMessage =
+          'Could not acknowledge this finding. Scan again to verify the app.';
+      notifyListeners();
+    }
+  }
+
+  Future<void> openPrivacySettings() async {
+    try {
+      await _bridge.openPrivacySettings();
+    } catch (_) {
+      _errorMessage =
+          'Open Android Settings, then Privacy to review recent access.';
+      notifyListeners();
     }
   }
 
@@ -356,7 +421,13 @@ class WeSecureController extends ChangeNotifier {
 
   Future<void> deleteAllData() async {
     try {
+      ++_loadGeneration;
+      _isScanning = false;
+      await _progressSub?.cancel();
+      _progressSub = null;
       await _bridge.deleteAllData();
+      _updateInfo = null;
+      _pendingSettingsRecheck = false;
       _latestScan = null;
       _latestCompletedScan = null;
       _history = const [];
@@ -375,6 +446,8 @@ class WeSecureController extends ChangeNotifier {
     if (_isScanning) return;
     if (_pendingSettingsRecheck) {
       _pendingSettingsRecheck = false;
+      await startScan(_latestCompletedScan?.type ?? ScanType.quick);
+      return;
     }
     await _refreshAfterResume();
   }
@@ -388,6 +461,8 @@ class WeSecureController extends ChangeNotifier {
           : const <FindingItem>[];
       final perms = await _bridge.getPermissionStatus();
       final apps = await _bridge.getApps();
+      _watchStatus = await _bridge.getWatchStatus();
+      _history = List.unmodifiable(await _bridge.getScanHistory());
 
       _latestScan = latest;
       _latestCompletedScan = latestCompleted;
@@ -410,8 +485,16 @@ class WeSecureController extends ChangeNotifier {
     return copy;
   }
 
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void dispose() {
+    _disposed = true;
     _lifecycleListener?.dispose();
     _progressSub?.cancel();
     super.dispose();

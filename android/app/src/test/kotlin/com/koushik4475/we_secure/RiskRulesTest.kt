@@ -27,12 +27,15 @@ class RiskRulesTest {
         hasBackgroundLocation: Boolean = false,
         hasMediaAccess: Boolean = false,
         hasSmsAccess: Boolean = false,
+        evidence: Map<String, String> = emptyMap(),
+        firstInstalledAtMs: Long = 0L,
+        installSource: String? = if (isKnownStore) "com.android.vending" else null,
         privilegedStateConfirmed: Boolean = true
     ) = RiskRules.AppSignals(
         packageName = packageName,
         label = label,
         certificateHash = certificateHash,
-        installSource = if (isKnownStore) "com.android.vending" else null,
+        installSource = installSource,
         isKnownStore = isKnownStore,
         isSystem = isSystem,
         hasLauncher = hasLauncher,
@@ -49,6 +52,8 @@ class RiskRulesTest {
         hasBackgroundLocation = hasBackgroundLocation,
         hasMediaAccess = hasMediaAccess,
         hasSmsAccess = hasSmsAccess,
+        evidence = evidence,
+        firstInstalledAtMs = firstInstalledAtMs,
         privilegedStateConfirmed = privilegedStateConfirmed
     )
 
@@ -70,6 +75,8 @@ class RiskRulesTest {
         hasBackgroundLocation: Boolean = false,
         hasMediaAccess: Boolean = false,
         hasSmsAccess: Boolean = false,
+        evidence: Map<String, String> = emptyMap(),
+        firstInstalledAtMs: Long = 0L,
         isTrusted: Boolean = false
     ) = AuditedApp(
         packageName = packageName,
@@ -92,51 +99,72 @@ class RiskRulesTest {
         hasBackgroundLocation = hasBackgroundLocation,
         hasMediaAccess = hasMediaAccess,
         hasSmsAccess = hasSmsAccess,
+        evidence = evidence,
+        firstInstalledAtMs = firstInstalledAtMs,
         isTrusted = isTrusted,
         updatedAtMs = 1000L
     )
 
     @Test
-    fun versionIsOne() {
-        assertEquals(1, RiskRules.VERSION)
+    fun versionIsTwo() {
+        assertEquals(2, RiskRules.VERSION)
     }
 
     @Test
-    fun unknownSourceWithAccessibility_isHighConfirmed() {
+    fun unknownSourceWithAccessibility_isMediumWithoutVerifiedInstall() {
         val app = baseApp(isKnownStore = false, hasAccessibility = true, privilegedStateConfirmed = true)
         val result = RiskRules.evaluateApp("scan1", app)
 
         assertEquals(1, result.findings.size)
         val finding = result.findings.first()
-        assertEquals(Severity.HIGH, finding.severity)
+        assertEquals(Severity.MEDIUM, finding.severity)
         assertEquals(Confidence.CONFIRMED, finding.confidence)
-        assertEquals(RiskRules.RULE_HIGH_UNKNOWN_PRIVILEGED, finding.ruleId)
+        assertEquals(RiskRules.RULE_MEDIUM_ACCESSIBILITY, finding.ruleId)
         assertEquals(RiskRules.FIX_ACCESSIBILITY_SETTINGS, finding.fixAction)
     }
 
     @Test
-    fun unknownSourceWithDeviceAdminUnconfirmed_isHighLikely() {
+    fun verifiedRecentOtherSourceWithEnabledAccessibility_isHighReview() {
+        val app = baseApp(
+            isKnownStore = false,
+            installSource = "com.example.installer",
+            firstInstalledAtMs = System.currentTimeMillis() - 60_000,
+            hasAccessibility = true
+        )
+        val findings = RiskRules.evaluateApp("scan1", app).findings
+        assertTrue(findings.any { it.ruleId == RiskRules.RULE_HIGH_UNKNOWN_PRIVILEGED && it.severity == Severity.HIGH })
+    }
+
+    @Test
+    fun unknownPreviousGrantDoesNotCreateConfirmedChange() {
+        val previous = baseAuditedApp(evidence = mapOf("CAMERA" to "unknown"), firstInstalledAtMs = 100)
+        val current = baseApp(hasCamera = true, evidence = mapOf("CAMERA" to "granted"), firstInstalledAtMs = 100)
+        assertTrue(RiskRules.detectNewlyGainedAccesses(previous, current).isEmpty())
+    }
+
+    @Test
+    fun unknownSourceWithDeviceAdmin_isMediumWithoutVerifiedInstall() {
         val app = baseApp(isKnownStore = false, isDeviceAdmin = true, privilegedStateConfirmed = false)
         val result = RiskRules.evaluateApp("scan1", app)
 
         assertEquals(1, result.findings.size)
         val finding = result.findings.first()
-        assertEquals(Severity.HIGH, finding.severity)
-        assertEquals(Confidence.LIKELY, finding.confidence)
-        assertEquals(RiskRules.RULE_HIGH_UNKNOWN_PRIVILEGED, finding.ruleId)
+        assertEquals(Severity.MEDIUM, finding.severity)
+        assertEquals(Confidence.CONFIRMED, finding.confidence)
+        assertEquals(RiskRules.RULE_MEDIUM_DEVICE_ADMIN, finding.ruleId)
         assertEquals(RiskRules.FIX_APP_DETAILS, finding.fixAction)
     }
 
     @Test
-    fun unknownSourceWithNoLauncherAndSensor_isHighLikely() {
+    fun unknownSourceWithNoLauncherAndSensor_isMediumGrantReview() {
         val app = baseApp(isKnownStore = false, hasLauncher = false, hasMic = true)
         val result = RiskRules.evaluateApp("scan1", app)
 
         assertEquals(1, result.findings.size)
         val finding = result.findings.first()
-        assertEquals(Severity.HIGH, finding.severity)
-        assertEquals(Confidence.LIKELY, finding.confidence)
-        assertEquals(RiskRules.RULE_HIGH_HIDDEN_SENSOR, finding.ruleId)
+        assertEquals(Severity.MEDIUM, finding.severity)
+        assertEquals(Confidence.CONFIRMED, finding.confidence)
+        assertEquals(RiskRules.RULE_MEDIUM_SENSOR_ACCESS, finding.ruleId)
     }
 
     @Test
@@ -158,26 +186,25 @@ class RiskRulesTest {
         assertTrue(result.findings.isNotEmpty())
         assertTrue(result.findings.none { it.severity == Severity.HIGH || it.severity == Severity.CRITICAL })
         assertTrue(result.findings.all { it.severity == Severity.MEDIUM })
-        assertEquals(5, result.findings.size)
+        assertEquals(6, result.findings.size)
     }
 
     @Test
-    fun overlayAndAllFilesUnreadableAppOps_areMediumPossible() {
+    fun overlayAndAllFilesUnreadableAppOps_areCoverageGapsNotConfirmedAccess() {
         val app = baseApp(
             isKnownStore = true,
-            hasOverlay = true,
+            hasOverlay = false,
             overlayRuntimeConfirmed = false,
-            hasAllFiles = true,
+            hasAllFiles = false,
             allFilesRuntimeConfirmed = false
         )
         val result = RiskRules.evaluateApp("scan1", app)
 
-        assertEquals(2, result.findings.size)
-        assertTrue(result.findings.all { it.severity == Severity.MEDIUM && it.confidence == Confidence.POSSIBLE })
+        assertTrue(result.findings.isEmpty())
     }
 
     @Test
-    fun normalPermissionsAlone_neverFlaggedAsMalware() {
+    fun sensorGrantsTriggerReviewWithoutMalwareClaim() {
         val app = baseApp(
             isKnownStore = true,
             hasLauncher = true,
@@ -186,7 +213,9 @@ class RiskRulesTest {
             hasLocation = true
         )
         val result = RiskRules.evaluateApp("scan1", app)
-        assertTrue(result.findings.isEmpty())
+        assertEquals(1, result.findings.size)
+        assertEquals(Severity.MEDIUM, result.findings.first().severity)
+        assertTrue(result.findings.first().evidence.contains("not observed"))
 
         val sideloadedWithLauncher = baseApp(
             isKnownStore = false,
@@ -196,11 +225,12 @@ class RiskRulesTest {
             hasLocation = true
         )
         val result2 = RiskRules.evaluateApp("scan1", sideloadedWithLauncher)
-        assertTrue(result2.findings.isEmpty())
+        assertEquals(1, result2.findings.size)
+        assertTrue(result2.findings.none { it.severity == Severity.HIGH })
     }
 
     @Test
-    fun trustedApp_suppressesFindingsWhenCertAndPermissionsMatch() {
+    fun trustedApp_doesNotSuppressUnrelatedFindings() {
         val app = baseApp(
             isKnownStore = false,
             hasAccessibility = true,
@@ -217,7 +247,7 @@ class RiskRulesTest {
         val result = RiskRules.evaluateApp("scan1", app, trusted)
         assertTrue(result.isEffectivelyTrusted)
         assertFalse(result.trustInvalidated)
-        assertTrue(result.findings.isEmpty())
+        assertTrue(result.findings.any { it.ruleId == RiskRules.RULE_MEDIUM_ACCESSIBILITY })
     }
 
     @Test
@@ -239,7 +269,7 @@ class RiskRulesTest {
         assertFalse(result.isEffectivelyTrusted)
         assertTrue(result.trustInvalidated)
         assertEquals(1, result.findings.size)
-        assertEquals(Severity.HIGH, result.findings.first().severity)
+        assertEquals(Severity.MEDIUM, result.findings.first().severity)
     }
 
     @Test
@@ -302,7 +332,7 @@ class RiskRulesTest {
         assertTrue(ruleIds.contains(RiskRules.RULE_MEDIUM_BACKGROUND_LOCATION))
         assertTrue(ruleIds.contains(RiskRules.RULE_MEDIUM_SMS_ACCESS))
         val smsFinding = result.findings.first { it.ruleId == RiskRules.RULE_MEDIUM_SMS_ACCESS }
-        assertTrue(smsFinding.evidence.contains("OTP", ignoreCase = true))
+        assertTrue(smsFinding.evidence.contains("not observed", ignoreCase = true))
 
         val mediaOnly = baseApp(isKnownStore = false, hasMediaAccess = true)
         assertTrue(RiskRules.evaluateApp("scan1", mediaOnly).findings.isEmpty())
@@ -327,13 +357,17 @@ class RiskRulesTest {
             packageName = "com.example.chat",
             label = "Chat App",
             hasAccessibility = false,
-            hasSmsAccess = false
+            hasSmsAccess = false,
+            evidence = mapOf("ACCESSIBILITY" to "disabled", "READ_SMS" to "denied"),
+            firstInstalledAtMs = 100L
         )
         val current = baseApp(
             packageName = "com.example.chat",
             label = "Chat App",
             hasAccessibility = true,
-            hasSmsAccess = true
+            hasSmsAccess = true,
+            evidence = mapOf("ACCESSIBILITY" to "enabled", "READ_SMS" to "granted"),
+            firstInstalledAtMs = 100L
         )
 
         val result = RiskRules.evaluateApp("scan2", current, trustedApp = null, previousApp = previous)
@@ -353,6 +387,8 @@ class RiskRulesTest {
             label = "Trusted App",
             certificateHash = "cert_v1",
             hasNotificationAccess = true,
+            evidence = mapOf("READ_SMS" to "denied"),
+            firstInstalledAtMs = 100L,
             isTrusted = true
         )
         val trusted = TrustedApp(
@@ -367,7 +403,9 @@ class RiskRulesTest {
             label = previous.label,
             certificateHash = "cert_v1",
             hasNotificationAccess = true,
-            hasSmsAccess = true
+            hasSmsAccess = true,
+            evidence = mapOf("READ_SMS" to "granted"),
+            firstInstalledAtMs = 100L
         )
 
         val result = RiskRules.evaluateApp("scan2", current, trustedApp = trusted, previousApp = previous)
@@ -422,9 +460,25 @@ class RiskRulesTest {
         assertFalse(errorResult)
 
         assertEquals(4, skipped.size)
-        assertTrue(skipped.any { it.contains("APK & file malware hash scan (Phase 3)") })
-        assertTrue(skipped.any { it.contains("User-accessible file scan (Phase 3)") })
+        assertTrue(skipped.any { it.contains("Installed APK files were not checked") })
+        assertTrue(skipped.any { it.contains("Personal files were not scanned") })
         assertTrue(skipped.any { it.contains("Notification listener check") && it.contains("null") })
-        assertTrue(skipped.any { it.contains("Screen lock check") && it.contains("Permission denied") })
+        assertTrue(skipped.any { it.contains("Screen lock check") && it.contains("provider error") })
+    }
+
+    @Test
+    fun acknowledgementOnlyAppliesToTheReviewedEvidenceAndInstallation() {
+        val app = baseAuditedApp(hasAccessibility = true, firstInstalledAtMs = 100L,
+            evidence = mapOf("ACCESSIBILITY" to "enabled"))
+        val finding = RiskRules.evaluateApp("first", baseApp(hasAccessibility = true)).findings.first()
+        val key = requireNotNull(Acknowledgement.key(app, finding))
+        assertEquals(key, Acknowledgement.key(app, finding.copy(scanId = "second")))
+        assertTrue(key != Acknowledgement.key(app.copy(versionCode = 2), finding))
+        assertTrue(key != Acknowledgement.key(app.copy(firstInstalledAtMs = 101), finding))
+        assertTrue(key != Acknowledgement.key(app.copy(certificateHash = "other"), finding))
+        assertTrue(key != Acknowledgement.key(app, finding.copy(ruleId = "OTHER")))
+        assertTrue(key != Acknowledgement.key(app.copy(evidence = mapOf("CAMERA" to "granted")), finding))
+        assertEquals(null, Acknowledgement.key(app.copy(certificateHash = ""), finding))
+        assertEquals(null, Acknowledgement.key(app, finding.copy(severity = Severity.CRITICAL)))
     }
 }

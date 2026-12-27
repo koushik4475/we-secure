@@ -4,10 +4,7 @@ import '../bridge/we_secure_api.g.dart';
 import '../state/we_secure_controller.dart';
 
 class FirstRunScreen extends StatelessWidget {
-  const FirstRunScreen({
-    super.key,
-    required this.controller,
-  });
+  const FirstRunScreen({super.key, required this.controller});
 
   final WeSecureController controller;
 
@@ -70,8 +67,10 @@ class FirstRunScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.check_circle_outline_rounded,
-                              color: colorScheme.primary),
+                          Icon(
+                            Icons.check_circle_outline_rounded,
+                            color: colorScheme.primary,
+                          ),
                           const SizedBox(width: 10),
                           Text(
                             'What We-Secure checks',
@@ -83,20 +82,16 @@ class FirstRunScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       const _BulletLine(
-                        text:
-                            'Installed apps and their install source (store vs. sideloaded/unknown source).',
+                        text: 'Installed apps and their install source (store vs. sideloaded/unknown source).',
                       ),
                       const _BulletLine(
-                        text:
-                            'Special accesses such as Accessibility, Notification access, Device Admin, Screen Overlay, and All-Files access.',
+                        text: 'Special accesses such as Accessibility, Notification access, Device Admin, Screen Overlay, and All-Files access.',
                       ),
                       const _BulletLine(
-                        text:
-                            'Sensitive permissions including Camera, Microphone, Location, Media/Files, and SMS.',
+                        text: 'Sensitive permissions including Camera, Microphone, Location, Media/Files, and SMS.',
                       ),
                       const _BulletLine(
-                        text:
-                            'Device security settings, checked locally on your phone.',
+                        text: 'Device security settings, checked locally on your phone.',
                       ),
                     ],
                   ),
@@ -112,8 +107,10 @@ class FirstRunScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.info_outline_rounded,
-                              color: colorScheme.error),
+                          Icon(
+                            Icons.info_outline_rounded,
+                            color: colorScheme.error,
+                          ),
                           const SizedBox(width: 10),
                           Text(
                             'What We-Secure cannot do',
@@ -125,16 +122,13 @@ class FirstRunScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       const _BulletLine(
-                        text:
-                            'We-Secure cannot block attacks or exploits, and it cannot catch all spyware (such as hidden system-level or unknown threats).',
+                        text: 'We-Secure cannot block attacks or exploits, and it cannot catch all spyware (such as hidden system-level or unknown threats).',
                       ),
                       const _BulletLine(
-                        text:
-                            'Malware hash scanning and live sensor watching are not included in this build yet.',
+                        text: 'Malware hash scanning and live sensor watching are not included in this build yet.',
                       ),
                       const _BulletLine(
-                        text:
-                            'If a check cannot run due to missing access, it will be shown as "Not checked" rather than passed.',
+                        text: 'If a check cannot run due to missing access, it will be shown as "Not checked" rather than passed.',
                       ),
                     ],
                   ),
@@ -193,10 +187,7 @@ class _BulletLine extends StatelessWidget {
         children: [
           const Text('•  '),
           Expanded(
-            child: Text(
-              text,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
           ),
         ],
       ),

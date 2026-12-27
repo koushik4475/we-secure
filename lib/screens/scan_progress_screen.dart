@@ -3,10 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/we_secure_controller.dart';
 
 class ScanProgressScreen extends StatelessWidget {
-  const ScanProgressScreen({
-    super.key,
-    required this.controller,
-  });
+  const ScanProgressScreen({super.key, required this.controller});
 
   final WeSecureController controller;
 

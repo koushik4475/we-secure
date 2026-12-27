@@ -134,6 +134,8 @@ class AuditedApp {
     required this.hasSmsAccess,
     required this.isTrusted,
     required this.updatedAtMs,
+    this.evidence,
+    this.firstInstalledAtMs,
   });
 
   String packageName;
@@ -158,6 +160,8 @@ class AuditedApp {
   bool hasSmsAccess;
   bool isTrusted;
   int updatedAtMs;
+  Map<String, String>? evidence;
+  int? firstInstalledAtMs;
 }
 
 class TrustedApp {
@@ -181,11 +185,21 @@ class WatchStatus {
     required this.enabled,
     required this.supportedInBuild,
     required this.statusText,
+    this.scheduled,
+    this.running,
+    this.canNotify,
+    this.lastSuccessMs,
+    this.lastError,
   });
 
   bool enabled;
   bool supportedInBuild;
   String statusText;
+  bool? scheduled;
+  bool? running;
+  bool? canNotify;
+  int? lastSuccessMs;
+  String? lastError;
 }
 
 class PermissionStatusSummary {
@@ -249,6 +263,12 @@ abstract class WeSecureHostApi {
 
   @async
   List<TrustedApp> getTrustedApps();
+
+  @async
+  void acknowledgeFinding(String findingId);
+
+  @async
+  void openPrivacySettings();
 
   @async
   void trustApp(String packageName);

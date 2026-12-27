@@ -6,10 +6,7 @@ import '../theme/app_theme.dart';
 import 'finding_detail_screen.dart';
 
 class ResultsScreen extends StatefulWidget {
-  const ResultsScreen({
-    super.key,
-    required this.controller,
-  });
+  const ResultsScreen({super.key, required this.controller});
 
   final WeSecureController controller;
 
@@ -39,6 +36,18 @@ class _ResultsScreenState extends State<ResultsScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (latestCompletedScan != null) ...[
+            Text(
+              'Audit: ${DateTime.fromMillisecondsSinceEpoch(latestCompletedScan.finishedAtMs ?? latestCompletedScan.startedAtMs).toLocal()} • ${latestCompletedScan.type == ScanType.quick ? 'Quick' : 'Extended'}',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            if (skippedChecks.isNotEmpty)
+              const Text(
+                'Partial coverage: some checks could not run. No finding is not a clean bill of health.',
+              ),
+            const SizedBox(height: 8),
+          ],
           if (latestScan != null && latestScan.status != 'completed') ...[
             Card(
               color: colorScheme.errorContainer.withValues(alpha: 0.45),
@@ -46,8 +55,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline_rounded,
-                        color: colorScheme.onErrorContainer),
+                    Icon(
+                      Icons.info_outline_rounded,
+                      color: colorScheme.onErrorContainer,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -80,7 +91,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Run a Quick Scan or Complete Scan from Home to inspect apps, permissions, and device settings.',
+                      'Run a Quick Scan or Extended Audit from Home to inspect apps, permissions, and device settings.',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -209,10 +220,7 @@ class _FindingGroup {
 }
 
 class _FindingCard extends StatelessWidget {
-  const _FindingCard({
-    required this.finding,
-    required this.onTap,
-  });
+  const _FindingCard({required this.finding, required this.onTap});
 
   final FindingItem finding;
   final VoidCallback onTap;
@@ -242,12 +250,14 @@ class _FindingCard extends StatelessWidget {
                   children: [
                     SeverityBadge(severity: finding.severity, compact: true),
                     ConfidenceBadge(
-                        confidence: finding.confidence, compact: true),
+                      confidence: finding.confidence,
+                      compact: true,
+                    ),
                     if (finding.status != FindingStatus.open)
                       Chip(
                         label: Text(
                           finding.status == FindingStatus.trusted
-                              ? 'Trusted'
+                              ? 'Acknowledged'
                               : 'Resolved',
                           style: theme.textTheme.labelSmall,
                         ),
@@ -298,8 +308,10 @@ class _NotCheckedSection extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.rule_folder_outlined,
-                    color: colorScheme.onSurfaceVariant),
+                Icon(
+                  Icons.rule_folder_outlined,
+                  color: colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   'Not checked',
@@ -338,10 +350,7 @@ class _NotCheckedSection extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          entry,
-                          style: theme.textTheme.bodyMedium,
-                        ),
+                        child: Text(entry, style: theme.textTheme.bodyMedium),
                       ),
                     ],
                   ),

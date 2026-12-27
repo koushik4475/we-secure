@@ -6,7 +6,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 
 class AppUpdateChecker(private val context: Context) {
@@ -31,6 +33,7 @@ class AppUpdateChecker(private val context: Context) {
         return try {
             val url = URL(LATEST_RELEASE_API)
             connection = (url.openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
                 requestMethod = "GET"
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
@@ -39,47 +42,26 @@ class AppUpdateChecker(private val context: Context) {
             }
 
             val responseCode = connection.responseCode
-            if (responseCode !in 200..299) {
+            if (responseCode != 200) {
                 return errorInfo(
                     currentVersion = currentVersion,
-                    message = "GitHub API returned HTTP $responseCode"
+                    message = if (responseCode == 403 || responseCode == 429) "Update check rate limited. Try again later." else "Update check unavailable (HTTP $responseCode)."
                 )
             }
 
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val json = JSONObject(body)
-
-            val tagName = json.optString("tag_name").takeIf { it.isNotBlank() }
-            val releaseUrl = json.optString("html_url").takeIf { isTrustedGitHubReleaseUrl(it) }
-
-            var downloadUrl: String? = null
-            var sha256Url: String? = null
-            val assets = json.optJSONArray("assets")
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val assetName = asset.optString("name")
-                    val assetUrl = asset.optString("browser_download_url")
-                        .takeIf { isTrustedGitHubReleaseUrl(it) }
-                    when (assetName) {
-                        "app-release.apk" -> downloadUrl = assetUrl
-                        "app-release.apk.sha256" -> sha256Url = assetUrl
-                    }
+            val body = connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > MAX_RESPONSE_BYTES) throw IllegalArgumentException("Response too large")
+                    output.write(buffer, 0, count)
                 }
+                output.toString(Charsets.UTF_8.name())
             }
-
             val checkedAt = System.currentTimeMillis()
-            val updateAvailable = tagName != null && isNewerBuild(currentVersionCode, tagName)
-            val info = AppUpdateInfo(
-                currentVersion = currentVersion,
-                latestVersion = tagName,
-                updateAvailable = updateAvailable,
-                releaseUrl = releaseUrl,
-                downloadUrl = downloadUrl,
-                sha256Url = sha256Url,
-                checkedAtMs = checkedAt,
-                error = null
-            )
+            val info = parseReleaseResponse(body, currentVersion, currentVersionCode, checkedAt)
 
             cachedInfo = info
             lastCheckedAtMs = checkedAt
@@ -87,7 +69,7 @@ class AppUpdateChecker(private val context: Context) {
         } catch (e: Exception) {
             errorInfo(
                 currentVersion = currentVersion,
-                message = e.message ?: e.javaClass.simpleName
+                message = "Update check unavailable. Check your connection and retry."
             )
         } finally {
             connection?.disconnect()
@@ -142,16 +124,13 @@ class AppUpdateChecker(private val context: Context) {
     companion object {
         private const val LATEST_RELEASE_API =
             "https://api.github.com/repos/koushik4475/we-secure/releases/latest"
-        private const val TRUSTED_URL_PREFIX = "https://github.com/koushik4475/we-secure/"
         private const val CACHE_TTL_MS = 5 * 60 * 1000L
         private const val TIMEOUT_MS = 5_000
+        private const val MAX_RESPONSE_BYTES = 512 * 1024
+        private val TAG_PATTERN = Regex("^v([0-9]+)\\.([0-9]+)\\.([0-9]+)\\+([1-9][0-9]*)$")
 
         fun parseBuildNumber(tag: String): Long? {
-            val plusIndex = tag.lastIndexOf('+')
-            if (plusIndex == -1 || plusIndex == tag.lastIndex) {
-                return null
-            }
-            return tag.substring(plusIndex + 1).trim().toLongOrNull()
+            return TAG_PATTERN.matchEntire(tag)?.groupValues?.get(4)?.toLongOrNull()
         }
 
         fun isNewerBuild(currentVersionCode: Long, latestTag: String): Boolean {
@@ -159,7 +138,44 @@ class AppUpdateChecker(private val context: Context) {
         }
 
         fun isTrustedGitHubReleaseUrl(url: String?): Boolean {
-            return url != null && url.startsWith(TRUSTED_URL_PREFIX)
+            if (url == null) return false
+            return try {
+                val uri = URI(url)
+                uri.scheme == "https" && uri.host == "github.com" && uri.port == -1 &&
+                    uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null &&
+                    uri.rawPath != null &&
+                    (Regex("^/koushik4475/we-secure/releases/tag/v[0-9]+\\.[0-9]+\\.[0-9]+(?:\\+|%2B)[1-9][0-9]*$").matches(uri.rawPath) ||
+                        Regex("^/koushik4475/we-secure/releases/download/v[0-9]+\\.[0-9]+\\.[0-9]+(?:\\+|%2B)[1-9][0-9]*/app-release\\.apk(\\.sha256)?$").matches(uri.rawPath))
+            } catch (_: Exception) { false }
+        }
+
+        fun parseReleaseResponse(body: String, currentVersion: String, currentVersionCode: Long, checkedAt: Long): AppUpdateInfo {
+            val json = JSONObject(body)
+            require(json.has("draft") && json.has("prerelease")) { "Missing release status" }
+            require(!json.optBoolean("draft") && !json.optBoolean("prerelease")) { "Unstable release" }
+            val tag = json.optString("tag_name")
+            require(parseBuildNumber(tag) != null) { "Invalid release tag" }
+            val encodedTag = tag.replace("+", "%2B")
+            val releaseUrl = json.optString("html_url")
+            require(releaseUrl == "https://github.com/koushik4475/we-secure/releases/tag/$encodedTag" ||
+                releaseUrl == "https://github.com/koushik4475/we-secure/releases/tag/$tag") { "Invalid release URL" }
+            val assets = json.optJSONArray("assets") ?: throw IllegalArgumentException("Missing release assets")
+            var apk: String? = null
+            var sha: String? = null
+            for (i in 0 until assets.length()) {
+                val item = assets.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                val url = item.optString("browser_download_url")
+                val expected = "https://github.com/koushik4475/we-secure/releases/download/$encodedTag/$name"
+                val unencoded = "https://github.com/koushik4475/we-secure/releases/download/$tag/$name"
+                if ((url != expected && url != unencoded) || !isTrustedGitHubReleaseUrl(url)) continue
+                when (name) {
+                    "app-release.apk" -> { require(apk == null) { "Duplicate APK" }; apk = url }
+                    "app-release.apk.sha256" -> { require(sha == null) { "Duplicate checksum" }; sha = url }
+                }
+            }
+            require(apk != null && sha != null) { "Missing release assets" }
+            return AppUpdateInfo(currentVersion, tag, isNewerBuild(currentVersionCode, tag), releaseUrl, apk, sha, checkedAt, null)
         }
     }
 }

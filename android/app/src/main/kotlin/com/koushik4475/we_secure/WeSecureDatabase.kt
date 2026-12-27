@@ -5,13 +5,16 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
+import org.json.JSONObject
 
 class WeSecureDatabase(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
 
+    private val appContext = context.applicationContext
+
     companion object {
         const val DB_NAME = "we_secure.db"
-        const val DB_VERSION = 2
+        const val DB_VERSION = 3
 
         private const val TABLE_SCAN = "scan"
         private const val TABLE_APP = "app"
@@ -24,6 +27,88 @@ class WeSecureDatabase(context: Context) :
         private const val META_LAST_SCAN_TIME_MS = "last_scan_time_ms"
         private const val META_WATCH_ENABLED = "watch_enabled"
     }
+
+    private fun createEvidenceTables(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE app ADD COLUMN evidence_json TEXT")
+        db.execSQL("ALTER TABLE app ADD COLUMN installed_at INTEGER")
+        db.execSQL("CREATE TABLE acknowledgements (pkg TEXT, rule TEXT, fingerprint TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(pkg,rule))")
+    }
+
+    @Synchronized
+    fun interrupted(status: String = "interrupted") {
+        writableDatabase.execSQL("UPDATE scan SET status=?, finished_at_ms=? WHERE status='running'",
+            arrayOf<Any>(status, System.currentTimeMillis()))
+    }
+
+    @Synchronized
+    fun acknowledge(id: String, verify: (AuditedApp) -> Boolean) {
+        val finding = requireNotNull(getFindingById(id))
+        require(finding.scanId == getLatestCompletedScan()?.id && finding.canTrust)
+        val app = requireNotNull(getApp(requireNotNull(finding.packageName)))
+        val key = requireNotNull(Acknowledgement.key(app, finding))
+        require(verify(app)) { "Identity changed. Scan again." }
+        writableDatabase.execSQL("INSERT OR REPLACE INTO acknowledgements VALUES(?,?,?,?)",
+            arrayOf<Any>(app.packageName, finding.ruleId, key, System.currentTimeMillis() + 7 * 86400000L))
+    }
+
+    private fun visibleFindings(rows: List<FindingItem>): List<FindingItem> {
+        val keys = mutableMapOf<Pair<String, String>, String>()
+        readableDatabase.rawQuery("SELECT pkg, rule, fingerprint FROM acknowledgements WHERE expires > ?",
+            arrayOf(System.currentTimeMillis().toString())).use {
+            while (it.moveToNext()) keys[it.getString(0) to it.getString(1)] = it.getString(2)
+        }
+        if (keys.isEmpty()) return rows
+        return rows.map { row ->
+            val pkg = row.packageName ?: return@map row
+            val key = keys[pkg to row.ruleId] ?: return@map row
+            val app = getApp(pkg) ?: return@map row
+            if (Acknowledgement.key(app, row) == key) row.copy(status = FindingStatus.TRUSTED) else row
+        }
+    }
+
+    @Synchronized
+    fun commitScan(summary: ScanSummary, apps: List<AuditedApp>, findings: List<FindingItem>, invalidated: Set<String>) {
+        val db = writableDatabase
+        val now = requireNotNull(summary.finishedAtMs)
+        val cutoff = now - 30 * 86400000L
+        db.beginTransaction()
+        try {
+            val previous = getAppsMap()
+            val current = apps.associateBy { it.packageName }
+            val fullVisibility = (android.os.Build.VERSION.SDK_INT < 30 || appContext.checkSelfPermission(android.Manifest.permission.QUERY_ALL_PACKAGES) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED) && current.containsKey(appContext.packageName)
+            for ((pkg, old) in previous) {
+                val fresh = current[pkg]
+                if (fresh == null && (!fullVisibility || (old.isSystem && summary.type == ScanType.QUICK))) continue
+                if (fresh == null) db.delete(TABLE_APP, "package_name=?", arrayOf(pkg))
+                if (fresh == null || !Acknowledgement.sameSnapshot(old, fresh) || pkg in invalidated) {
+                    db.delete("acknowledgements", "pkg=?", arrayOf(pkg))
+                    db.delete(TABLE_TRUSTED, "package_name=?", arrayOf(pkg))
+                }
+            }
+            upsertApps(apps)
+            replaceFindingsForScan(summary.id, findings)
+            upsertScan(summary)
+            setLastScanTimeMs(now)
+            logEvent("SCAN_COMPLETED", null, null)
+            db.execSQL("DELETE FROM acknowledgements WHERE expires <= ?", arrayOf(now))
+            db.execSQL("DELETE FROM event WHERE created_at_ms < ?", arrayOf(cutoff))
+            db.execSQL("DELETE FROM finding WHERE scan_id IN (SELECT id FROM scan WHERE finished_at_ms < ?)", arrayOf(cutoff))
+            db.execSQL("DELETE FROM scan WHERE finished_at_ms < ?", arrayOf(cutoff))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun setGuardianResult(success: Boolean) {
+        setMeta("guardian_error", if (success) "" else "Scheduled audit failed")
+        if (success) setMeta("guardian_success", System.currentTimeMillis().toString())
+    }
+
+    fun guardianSuccess() = getMeta("guardian_success")?.toLongOrNull()
+    fun guardianError() = getMeta("guardian_error")?.takeIf { it.isNotBlank() }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -126,6 +211,7 @@ class WeSecureDatabase(context: Context) :
             )
             """.trimIndent()
         )
+        createEvidenceTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -133,6 +219,14 @@ class WeSecureDatabase(context: Context) :
             db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_background_location INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_media_access INTEGER NOT NULL DEFAULT 0")
             db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_sms_access INTEGER NOT NULL DEFAULT 0")
+        }
+        if (oldVersion < 3) {
+            createEvidenceTables(db)
+            // Old booleans described declarations, not verified access.
+            db.execSQL("UPDATE app SET has_camera=0,has_mic=0,has_location=0,has_background_location=0,has_media_access=0,has_sms_access=0,has_overlay=0,has_all_files=0,is_trusted=0")
+            db.delete(TABLE_TRUSTED, null, null)
+            db.delete(TABLE_META, "key IN (?,?)", arrayOf(META_WATCH_ENABLED, META_LAST_SCAN_TIME_MS))
+            db.execSQL("UPDATE scan SET status='legacy' WHERE status='completed'")
         }
     }
 
@@ -155,7 +249,7 @@ class WeSecureDatabase(context: Context) :
             put("medium_count", scan.mediumCount)
             put("low_count", scan.lowCount)
         }
-        db.insertWithOnConflict(TABLE_SCAN, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        check(db.insertWithOnConflict(TABLE_SCAN, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
     }
 
     @Synchronized
@@ -235,8 +329,10 @@ class WeSecureDatabase(context: Context) :
                     put("has_sms_access", if (app.hasSmsAccess) 1 else 0)
                     put("is_trusted", if (app.isTrusted) 1 else 0)
                     put("updated_at_ms", app.updatedAtMs)
+                    put("evidence_json", JSONObject(app.evidence.orEmpty()).toString())
+                    put("installed_at", app.firstInstalledAtMs)
                 }
-                db.insertWithOnConflict(TABLE_APP, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+                check(db.insertWithOnConflict(TABLE_APP, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -254,7 +350,7 @@ class WeSecureDatabase(context: Context) :
                    is_known_store, is_system, has_launcher, has_accessibility, has_notification_access,
                    is_device_admin, has_overlay, has_all_files, has_camera, has_mic, has_location,
                    has_background_location, has_media_access, has_sms_access,
-                   is_trusted, updated_at_ms
+                   is_trusted, updated_at_ms, evidence_json, installed_at
             FROM $TABLE_APP
             ORDER BY label COLLATE NOCASE ASC
             """.trimIndent(),
@@ -281,7 +377,7 @@ class WeSecureDatabase(context: Context) :
                    is_known_store, is_system, has_launcher, has_accessibility, has_notification_access,
                    is_device_admin, has_overlay, has_all_files, has_camera, has_mic, has_location,
                    has_background_location, has_media_access, has_sms_access,
-                   is_trusted, updated_at_ms
+                   is_trusted, updated_at_ms, evidence_json, installed_at
             FROM $TABLE_APP
             WHERE package_name = ?
             LIMIT 1
@@ -325,7 +421,7 @@ class WeSecureDatabase(context: Context) :
                     put("can_trust", if (item.canTrust) 1 else 0)
                     put("status", item.status.raw)
                 }
-                db.insertWithOnConflict(TABLE_FINDING, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+                check(db.insertWithOnConflict(TABLE_FINDING, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -352,7 +448,7 @@ class WeSecureDatabase(context: Context) :
                 list.add(readFindingItem(cursor))
             }
         }
-        return list
+        return if (resolvedScanId == getLatestCompletedScan()?.id) visibleFindings(list) else list
     }
 
     @Synchronized
@@ -420,37 +516,6 @@ class WeSecureDatabase(context: Context) :
     }
 
     @Synchronized
-    fun trustApp(trusted: TrustedApp) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            val values = ContentValues().apply {
-                put("package_name", trusted.packageName)
-                put("label", trusted.label)
-                put("certificate_hash", trusted.certificateHash)
-                put("permissions", encodeStringList(trusted.permissions))
-                put("trusted_at_ms", trusted.trustedAtMs)
-            }
-            db.insertWithOnConflict(TABLE_TRUSTED, null, values, SQLiteDatabase.CONFLICT_REPLACE)
-
-            val appValues = ContentValues().apply { put("is_trusted", 1) }
-            db.update(TABLE_APP, appValues, "package_name = ?", arrayOf(trusted.packageName))
-
-            val findingValues = ContentValues().apply { put("status", FindingStatus.TRUSTED.raw) }
-            db.update(
-                TABLE_FINDING,
-                findingValues,
-                "package_name = ? AND status = ?",
-                arrayOf(trusted.packageName, FindingStatus.OPEN.raw.toString())
-            )
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-        logEvent("APP_TRUSTED", trusted.packageName, "Trusted with cert ${trusted.certificateHash.take(12)}")
-    }
-
-    @Synchronized
     fun untrustApp(packageName: String) {
         val db = writableDatabase
         db.beginTransaction()
@@ -514,6 +579,7 @@ class WeSecureDatabase(context: Context) :
         val db = writableDatabase
         db.beginTransaction()
         try {
+            db.delete("acknowledgements", null, null)
             db.delete(TABLE_FINDING, null, null)
             db.delete(TABLE_SCAN, null, null)
             db.delete(TABLE_APP, null, null)
@@ -542,7 +608,7 @@ class WeSecureDatabase(context: Context) :
             put("key", key)
             put("value", value)
         }
-        db.insertWithOnConflict(TABLE_META, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        check(db.insertWithOnConflict(TABLE_META, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
     }
 
     private fun readScanSummary(cursor: android.database.Cursor): ScanSummary {
@@ -584,7 +650,12 @@ class WeSecureDatabase(context: Context) :
             hasMediaAccess = cursor.getInt(18) == 1,
             hasSmsAccess = cursor.getInt(19) == 1,
             isTrusted = cursor.getInt(20) == 1,
-            updatedAtMs = cursor.getLong(21)
+            updatedAtMs = cursor.getLong(21),
+            evidence = cursor.getString(22)?.let { raw ->
+                val obj = JSONObject(raw)
+                obj.keys().asSequence().associateWith { obj.getString(it) }
+            },
+            firstInstalledAtMs = if (cursor.isNull(23)) null else cursor.getLong(23)
         )
     }
 

@@ -2,12 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/we_secure_api.g.dart';
 import '../state/we_secure_controller.dart';
+import 'history_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({
-    super.key,
-    required this.controller,
-  });
+  const SettingsScreen({super.key, required this.controller});
 
   final WeSecureController controller;
 
@@ -20,25 +18,67 @@ class SettingsScreen extends StatelessWidget {
     final updateInfo = controller.updateInfo;
     final isCheckingForUpdate = controller.isCheckingForUpdate;
 
+    final hasBaseline = controller.latestCompletedScan != null;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Card(
           child: Semantics(
             toggled: watch?.enabled ?? false,
-            label: 'Live Watch switch',
+            label: 'Guardian scheduled checks switch',
             child: SwitchListTile(
-              title: const Text('Live Watch'),
+              title: const Text('Guardian scheduled checks'),
               subtitle: Text(
-                watch?.statusText ?? 'Live Watch status unavailable.',
+                !hasBaseline
+                    ? 'Complete a manual audit before opting in.'
+                    : watch?.running == true
+                    ? 'Checking now'
+                    : watch?.scheduled == true
+                    ? '${watch?.statusText}. Android may delay checks.'
+                    : watch?.enabled == true
+                    ? 'Requested, but scheduling is unverified.'
+                    : 'Off. Manual scans remain available.',
               ),
               value: watch?.enabled ?? false,
-              onChanged: (watch?.supportedInBuild ?? false)
-                  ? (value) => controller.setWatch(value)
+              onChanged: (watch?.supportedInBuild ?? false) && hasBaseline
+                  ? (value) async {
+                      if (value) {
+                        final accepted = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Enable Guardian?'),
+                            content: const Text(
+                              'Guardian checks verified permission gains and app changes about every 6 hours when Android allows. Timing can be delayed by battery settings, Doze or force-stop. Notifications are optional; lock-screen alerts use discreet text. You can turn Guardian off here at any time.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('Cancel'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('Enable'),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (accepted != true) return;
+                      }
+                      await controller.setWatch(value);
+                    }
                   : null,
             ),
           ),
         ),
+        if (watch != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'Notifications: ${watch.canNotify == true ? 'available' : 'system alerts off or unverified'}. Last successful check: ${watch.lastSuccessMs == null ? 'none' : DateTime.fromMillisecondsSinceEpoch(watch.lastSuccessMs!).toLocal()}. ${watch.lastError == null ? '' : 'Last error: ${watch.lastError}'} In-app findings remain available.',
+              ),
+            ),
+          ),
         const SizedBox(height: 16),
         Card(
           child: Padding(
@@ -90,7 +130,7 @@ class SettingsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Trusted apps',
+                  'Legacy trusted apps',
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -98,7 +138,7 @@ class SettingsScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 if (controller.trustedApps.isEmpty)
                   Text(
-                    'No trusted apps yet.',
+                    'No legacy trusted apps.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -127,6 +167,20 @@ class SettingsScreen extends StatelessWidget {
         Card(
           child: Column(
             children: [
+              ListTile(
+                leading: const Icon(Icons.history),
+                title: const Text('Scan history'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('Scan History')),
+                      body: HistoryScreen(controller: controller),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
               Semantics(
                 button: true,
                 label: 'View Privacy Policy',
@@ -143,8 +197,10 @@ class SettingsScreen extends StatelessWidget {
                 button: true,
                 label: 'Delete all app data',
                 child: ListTile(
-                  leading: Icon(Icons.delete_forever_outlined,
-                      color: colorScheme.error),
+                  leading: Icon(
+                    Icons.delete_forever_outlined,
+                    color: colorScheme.error,
+                  ),
                   title: Text(
                     'Delete all app data',
                     style: TextStyle(
@@ -296,10 +352,7 @@ class SettingsScreen extends StatelessWidget {
 }
 
 class _PermissionRow extends StatelessWidget {
-  const _PermissionRow({
-    required this.label,
-    required this.granted,
-  });
+  const _PermissionRow({required this.label, required this.granted});
 
   final String label;
   final bool granted;

@@ -311,7 +311,9 @@ data class AuditedApp (
   val hasMediaAccess: Boolean,
   val hasSmsAccess: Boolean,
   val isTrusted: Boolean,
-  val updatedAtMs: Long
+  val updatedAtMs: Long,
+  val evidence: Map<String, String>? = null,
+  val firstInstalledAtMs: Long? = null
 )
  {
   companion object {
@@ -338,7 +340,9 @@ data class AuditedApp (
       val hasSmsAccess = pigeonVar_list[19] as Boolean
       val isTrusted = pigeonVar_list[20] as Boolean
       val updatedAtMs = pigeonVar_list[21] as Long
-      return AuditedApp(packageName, label, certificateHash, versionCode, versionName, installSource, isKnownStore, isSystem, hasLauncher, hasAccessibility, hasNotificationAccess, isDeviceAdmin, hasOverlay, hasAllFiles, hasCamera, hasMic, hasLocation, hasBackgroundLocation, hasMediaAccess, hasSmsAccess, isTrusted, updatedAtMs)
+      val evidence = pigeonVar_list[22] as Map<String, String>?
+      val firstInstalledAtMs = pigeonVar_list[23] as Long?
+      return AuditedApp(packageName, label, certificateHash, versionCode, versionName, installSource, isKnownStore, isSystem, hasLauncher, hasAccessibility, hasNotificationAccess, isDeviceAdmin, hasOverlay, hasAllFiles, hasCamera, hasMic, hasLocation, hasBackgroundLocation, hasMediaAccess, hasSmsAccess, isTrusted, updatedAtMs, evidence, firstInstalledAtMs)
     }
   }
   fun toList(): List<Any?> {
@@ -365,6 +369,8 @@ data class AuditedApp (
       hasSmsAccess,
       isTrusted,
       updatedAtMs,
+      evidence,
+      firstInstalledAtMs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -423,7 +429,12 @@ data class TrustedApp (
 data class WatchStatus (
   val enabled: Boolean,
   val supportedInBuild: Boolean,
-  val statusText: String
+  val statusText: String,
+  val scheduled: Boolean? = null,
+  val running: Boolean? = null,
+  val canNotify: Boolean? = null,
+  val lastSuccessMs: Long? = null,
+  val lastError: String? = null
 )
  {
   companion object {
@@ -431,7 +442,12 @@ data class WatchStatus (
       val enabled = pigeonVar_list[0] as Boolean
       val supportedInBuild = pigeonVar_list[1] as Boolean
       val statusText = pigeonVar_list[2] as String
-      return WatchStatus(enabled, supportedInBuild, statusText)
+      val scheduled = pigeonVar_list[3] as Boolean?
+      val running = pigeonVar_list[4] as Boolean?
+      val canNotify = pigeonVar_list[5] as Boolean?
+      val lastSuccessMs = pigeonVar_list[6] as Long?
+      val lastError = pigeonVar_list[7] as String?
+      return WatchStatus(enabled, supportedInBuild, statusText, scheduled, running, canNotify, lastSuccessMs, lastError)
     }
   }
   fun toList(): List<Any?> {
@@ -439,6 +455,11 @@ data class WatchStatus (
       enabled,
       supportedInBuild,
       statusText,
+      scheduled,
+      running,
+      canNotify,
+      lastSuccessMs,
+      lastError,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -672,6 +693,8 @@ interface WeSecureHostApi {
   fun getFindings(scanId: String?, callback: (Result<List<FindingItem>>) -> Unit)
   fun getApps(callback: (Result<List<AuditedApp>>) -> Unit)
   fun getTrustedApps(callback: (Result<List<TrustedApp>>) -> Unit)
+  fun acknowledgeFinding(findingId: String, callback: (Result<Unit>) -> Unit)
+  fun openPrivacySettings(callback: (Result<Unit>) -> Unit)
   fun trustApp(packageName: String, callback: (Result<Unit>) -> Unit)
   fun untrustApp(packageName: String, callback: (Result<Unit>) -> Unit)
   fun openFix(findingId: String, callback: (Result<Boolean>) -> Unit)
@@ -833,6 +856,42 @@ interface WeSecureHostApi {
               } else {
                 val data = result.getOrNull()
                 reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.acknowledgeFinding$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val findingIdArg = args[0] as String
+            api.acknowledgeFinding(findingIdArg) { result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.openPrivacySettings$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.openPrivacySettings{ result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(null))
               }
             }
           }

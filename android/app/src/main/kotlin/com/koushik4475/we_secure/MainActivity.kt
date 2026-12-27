@@ -12,38 +12,47 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import android.app.Activity
+import android.content.Intent
+import android.provider.Settings
+import android.view.WindowManager
+import android.widget.Toast
+import java.util.function.Consumer
 
 class MainActivity : FlutterActivity(), WeSecureHostApi {
 
-    private lateinit var db: WeSecureDatabase
-    private lateinit var scanner: DeviceAuditScanner
+    private val coordinator by lazy { AuditCoordinator.get(applicationContext) }
+    private val db get() = coordinator.db
+    private val scanner get() = coordinator.scanner
     private lateinit var updateChecker: AppUpdateChecker
-
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val scanExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val scanRunning = AtomicBoolean(false)
-    private val cancelRequested = AtomicBoolean(false)
+    private var receiver: ((ScanProgressEvent) -> Unit)? = null
+    private var capture: Activity.ScreenCaptureCallback? = null
+    private var recording: Consumer<Int>? = null
 
-    @Volatile
-    private var progressSink: PigeonEventSink<ScanProgressEvent>? = null
+    private fun <T> background(callback: (Result<T>) -> Unit, task: () -> T) {
+        coordinator.queue.execute {
+            val outcome = runCatching(task)
+            mainHandler.post { if (!isDestroyed) callback(outcome) }
+        }
+    }
 
     private val progressStreamHandler = object : StreamProgressStreamHandler() {
         override fun onListen(p0: Any?, sink: PigeonEventSink<ScanProgressEvent>) {
-            progressSink = sink
+            val emit: (ScanProgressEvent) -> Unit = { sink.success(it) }
+            receiver = emit
+            coordinator.attach(emit)
         }
 
         override fun onCancel(p0: Any?) {
-            progressSink = null
+            detach()
         }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        db = WeSecureDatabase(applicationContext)
-        scanner = DeviceAuditScanner(applicationContext, db)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= 31) runCatching { window.setHideOverlayWindows(true) }
         updateChecker = AppUpdateChecker(applicationContext)
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
@@ -51,143 +60,115 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         StreamProgressStreamHandler.register(messenger, progressStreamHandler)
     }
 
-    override fun onDestroy() {
-        cancelRequested.set(true)
-        scanExecutor.shutdownNow()
-        if (::db.isInitialized) {
-            db.close()
-        }
-        super.onDestroy()
+    private fun detach() {
+        if (coordinator.listener === receiver) coordinator.listener = null
+        receiver = null
     }
 
-    override fun startScan(type: ScanType, callback: (Result<String>) -> Unit) {
-        if (!scanRunning.compareAndSet(false, true)) {
-            callback(Result.failure(FlutterError("SCAN_IN_PROGRESS", "A scan is already running", null)))
-            return
+    override fun onStart() {
+        super.onStart()
+        if (Build.VERSION.SDK_INT >= 34) {
+            val cb = Activity.ScreenCaptureCallback {
+                Toast.makeText(this, "Android reported a screenshot of We-Secure", Toast.LENGTH_LONG).show()
+            }
+            runCatching { registerScreenCaptureCallback(mainExecutor, cb); capture = cb }
         }
-
-        val scanId = scanner.newScanId()
-        cancelRequested.set(false)
-        callback(Result.success(scanId))
-
-        scanExecutor.execute {
-            try {
-                scanner.runScan(scanId, type, cancelRequested) { event ->
-                    mainHandler.post {
-                        progressSink?.success(event)
-                    }
+        if (Build.VERSION.SDK_INT >= 35) {
+            val cb = Consumer<Int> { state ->
+                if (state == WindowManager.SCREEN_RECORDING_STATE_VISIBLE) {
+                    Toast.makeText(this, "We-Secure is visible in a screen recording", Toast.LENGTH_LONG).show()
                 }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    progressSink?.success(
-                        ScanProgressEvent(
-                            scanId = scanId,
-                            step = "ERROR",
-                            progress = 1.0,
-                            currentLabel = "Scan failed",
-                            done = true,
-                            error = e.message ?: "Unknown scan error"
-                        )
-                    )
-                }
-            } finally {
-                scanRunning.set(false)
+            }
+            runCatching {
+                val current = windowManager.addScreenRecordingCallback(mainExecutor, cb)
+                recording = cb
+                cb.accept(current)
             }
         }
     }
 
+    override fun onStop() {
+        if (Build.VERSION.SDK_INT >= 34) capture?.let { runCatching { unregisterScreenCaptureCallback(it) } }
+        if (Build.VERSION.SDK_INT >= 35) recording?.let { runCatching { windowManager.removeScreenRecordingCallback(it) } }
+        capture = null
+        recording = null
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        detach()
+        super.onDestroy()
+    }
+
+    override fun startScan(type: ScanType, callback: (Result<String>) -> Unit) {
+        callback(runCatching { coordinator.start(type) })
+    }
+
     override fun cancelScan(callback: (Result<Unit>) -> Unit) {
-        cancelRequested.set(true)
-        callback(Result.success(Unit))
+        coordinator.cancel()
+        background(callback) { /* Wait for the scanner to finish cancelling. */ }
     }
 
-    override fun getLatestScan(callback: (Result<ScanSummary?>) -> Unit) {
-        callback(Result.success(db.getLatestScan()))
-    }
+    override fun getLatestScan(callback: (Result<ScanSummary?>) -> Unit) =
+        background(callback) { db.getLatestScan() }
 
-    override fun getLatestCompletedScan(callback: (Result<ScanSummary?>) -> Unit) {
-        callback(Result.success(db.getLatestCompletedScan()))
-    }
+    override fun getLatestCompletedScan(callback: (Result<ScanSummary?>) -> Unit) =
+        background(callback) { db.getLatestCompletedScan() }
 
-    override fun getScanHistory(callback: (Result<List<ScanSummary>>) -> Unit) {
-        callback(Result.success(db.getScanHistory()))
-    }
+    override fun getScanHistory(callback: (Result<List<ScanSummary>>) -> Unit) =
+        background(callback) { db.getScanHistory() }
 
-    override fun getFindings(scanId: String?, callback: (Result<List<FindingItem>>) -> Unit) {
-        callback(Result.success(db.getFindings(scanId)))
-    }
+    override fun getFindings(scanId: String?, callback: (Result<List<FindingItem>>) -> Unit) =
+        background(callback) { db.getFindings(scanId) }
 
-    override fun getApps(callback: (Result<List<AuditedApp>>) -> Unit) {
-        callback(Result.success(db.getApps()))
-    }
+    override fun getApps(callback: (Result<List<AuditedApp>>) -> Unit) =
+        background(callback) { db.getApps() }
 
-    override fun getTrustedApps(callback: (Result<List<TrustedApp>>) -> Unit) {
-        callback(Result.success(db.getTrustedApps()))
-    }
+    override fun getTrustedApps(callback: (Result<List<TrustedApp>>) -> Unit) =
+        background(callback) { db.getTrustedApps() }
+
+    override fun acknowledgeFinding(findingId: String, callback: (Result<Unit>) -> Unit) =
+        background(callback) {
+            db.acknowledge(findingId) { app ->
+                @Suppress("DEPRECATION")
+                val pkg = packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                pkg.firstInstallTime == app.firstInstalledAtMs && pkg.longVersionCode == app.versionCode &&
+                    scanner.computeCertificateHash(pkg) == app.certificateHash
+            }
+        }
 
     override fun trustApp(packageName: String, callback: (Result<Unit>) -> Unit) {
-        val app = db.getApp(packageName)
-        if (app == null) {
-            callback(Result.failure(FlutterError("NOT_FOUND", "App $packageName not found in audit database", null)))
-            return
-        }
-        val trusted = TrustedApp(
-            packageName = app.packageName,
-            label = app.label,
-            certificateHash = app.certificateHash,
-            permissions = RiskRules.powerfulPermissionSignature(app),
-            trustedAtMs = System.currentTimeMillis()
-        )
-        db.trustApp(trusted)
-        callback(Result.success(Unit))
+        callback(Result.failure(IllegalStateException("Select an individual finding")))
     }
 
-    override fun untrustApp(packageName: String, callback: (Result<Unit>) -> Unit) {
-        db.untrustApp(packageName)
-        callback(Result.success(Unit))
+    override fun untrustApp(packageName: String, callback: (Result<Unit>) -> Unit) =
+        background(callback) { db.untrustApp(packageName) }
+
+    override fun openPrivacySettings(callback: (Result<Unit>) -> Unit) {
+        callback(runCatching { startActivity(Intent(Settings.ACTION_PRIVACY_SETTINGS)) })
     }
 
     override fun openFix(findingId: String, callback: (Result<Boolean>) -> Unit) {
-        val opened = scanner.openFix(findingId)
-        callback(Result.success(opened))
+        callback(runCatching { scanner.openFix(findingId) })
     }
 
-    override fun getWatchStatus(callback: (Result<WatchStatus>) -> Unit) {
-        val enabled = db.isWatchEnabled()
-        callback(
-            Result.success(
-                WatchStatus(
-                    enabled = enabled,
-                    supportedInBuild = false,
-                    statusText = if (enabled) {
-                        "Background watch preference saved (available in Phase 2)"
-                    } else {
-                        "Background watch is available in Phase 2"
-                    }
-                )
-            )
-        )
-    }
+    override fun getWatchStatus(callback: (Result<WatchStatus>) -> Unit) =
+        background(callback) { coordinator.status() }
 
     override fun setWatch(enabled: Boolean, callback: (Result<WatchStatus>) -> Unit) {
-        db.setWatchEnabled(enabled)
-        callback(
-            Result.success(
-                WatchStatus(
-                    enabled = enabled,
-                    supportedInBuild = false,
-                    statusText = if (enabled) {
-                        "Background watch preference saved (available in Phase 2)"
-                    } else {
-                        "Background watch disabled"
-                    }
-                )
-            )
-        )
+        if (!enabled) coordinator.suspendWatch()
+        if (enabled && Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 75)
+        }
+        background(callback) {
+            coordinator.configure(enabled)
+            coordinator.status()
+        }
     }
 
     override fun getPermissionStatus(callback: (Result<PermissionStatusSummary>) -> Unit) {
-        val queryAllGranted = ContextCompat.checkSelfPermission(
+        val queryAllGranted = Build.VERSION.SDK_INT < 30 || ContextCompat.checkSelfPermission(
             this,
             Manifest.permission.QUERY_ALL_PACKAGES
         ) == PackageManager.PERMISSION_GRANTED
@@ -236,32 +217,20 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
     }
 
     override fun hasAcknowledgedFirstRun(callback: (Result<Boolean>) -> Unit) {
-        callback(Result.success(db.hasAcknowledgedFirstRun()))
+        background(callback) { db.hasAcknowledgedFirstRun() }
     }
 
     override fun setFirstRunAcknowledged(callback: (Result<Unit>) -> Unit) {
-        db.setFirstRunAcknowledged()
-        callback(Result.success(Unit))
+        background(callback) { db.setFirstRunAcknowledged() }
     }
 
     override fun deleteAllData(callback: (Result<Unit>) -> Unit) {
-        db.deleteAllData()
-        callback(Result.success(Unit))
+        coordinator.beginReset()
+        background(callback) { coordinator.reset() }
     }
 
     override fun checkForUpdate(force: Boolean, callback: (Result<AppUpdateInfo>) -> Unit) {
-        scanExecutor.execute {
-            try {
-                val info = updateChecker.checkForUpdate(force)
-                mainHandler.post {
-                    callback(Result.success(info))
-                }
-            } catch (e: Exception) {
-                mainHandler.post {
-                    callback(Result.failure(e))
-                }
-            }
-        }
+        background(callback) { updateChecker.checkForUpdate(force) }
     }
 
     override fun openUpdateReleasePage(url: String, callback: (Result<Boolean>) -> Unit) {

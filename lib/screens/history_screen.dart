@@ -5,10 +5,7 @@ import '../state/we_secure_controller.dart';
 import '../theme/app_theme.dart';
 
 class HistoryScreen extends StatelessWidget {
-  const HistoryScreen({
-    super.key,
-    required this.controller,
-  });
+  const HistoryScreen({super.key, required this.controller});
 
   final WeSecureController controller;
 
@@ -40,7 +37,7 @@ class HistoryScreen extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           final scan = history[index];
-          return _HistoryCard(scan: scan);
+          return _HistoryCard(scan: scan, controller: controller);
         },
       ),
     );
@@ -48,7 +45,8 @@ class HistoryScreen extends StatelessWidget {
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.scan});
+  const _HistoryCard({required this.scan, required this.controller});
+  final WeSecureController controller;
 
   final ScanSummary scan;
 
@@ -56,8 +54,9 @@ class _HistoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final typeText =
-        scan.type == ScanType.quick ? 'Quick Scan' : 'Complete Scan';
+    final typeText = scan.type == ScanType.quick
+        ? 'Quick Scan'
+        : 'Extended Audit';
     final timestamp = _formatTimestamp(scan.finishedAtMs ?? scan.startedAtMs);
 
     return Card(
@@ -66,8 +65,9 @@ class _HistoryCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
                   typeText,
@@ -94,15 +94,72 @@ class _HistoryCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 _SeverityCountChip(
-                    severity: Severity.critical, count: scan.criticalCount),
+                  severity: Severity.critical,
+                  count: scan.criticalCount,
+                ),
                 _SeverityCountChip(
-                    severity: Severity.high, count: scan.highCount),
+                  severity: Severity.high,
+                  count: scan.highCount,
+                ),
                 _SeverityCountChip(
-                    severity: Severity.medium, count: scan.mediumCount),
+                  severity: Severity.medium,
+                  count: scan.mediumCount,
+                ),
                 _SeverityCountChip(
-                    severity: Severity.low, count: scan.lowCount),
+                  severity: Severity.low,
+                  count: scan.lowCount,
+                ),
               ],
             ),
+            if (scan.status == 'legacy')
+              const Text(
+                'Older audits used declared permissions. Run a new scan to verify grants.',
+              ),
+            if (scan.status == 'completed')
+              TextButton.icon(
+                icon: const Icon(Icons.history),
+                label: const Text('View findings at scan time'),
+                onPressed: () {
+                  final history = controller.findingsAt(scan.id);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => Scaffold(
+                        appBar: AppBar(title: Text(timestamp)),
+                        body: FutureBuilder<List<FindingItem>>(
+                          future: history,
+                          builder: (context, snapshot) {
+                            if (snapshot.hasError) {
+                              return const Center(
+                                child: Text('Could not load this audit.'),
+                              );
+                            }
+                            final rows = snapshot.data;
+                            if (rows == null) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+                            if (rows.isEmpty) {
+                              return const Center(
+                                child: Text(
+                                  'No findings recorded for this audit.',
+                                ),
+                              );
+                            }
+                            return ListView.builder(
+                              itemCount: rows.length,
+                              itemBuilder: (context, i) => ListTile(
+                                title: Text(rows[i].title),
+                                subtitle: Text(rows[i].evidence),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             if (scan.skippedChecks.isNotEmpty) ...[
               const SizedBox(height: 12),
               Text(
@@ -129,10 +186,7 @@ class _HistoryCard extends StatelessWidget {
 }
 
 class _SeverityCountChip extends StatelessWidget {
-  const _SeverityCountChip({
-    required this.severity,
-    required this.count,
-  });
+  const _SeverityCountChip({required this.severity, required this.count});
 
   final Severity severity;
   final int count;

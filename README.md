@@ -20,14 +20,24 @@ sha256sum -c app-release.apk.sha256
 ```
 
 ### In-App Update Notifications
-GitHub builds check `https://api.github.com/repos/koushik4475/we-secure/releases/latest` over HTTPS and notify you on the **Home** and **Settings** screens whenever a newer signed release is published.
+The app checks `https://api.github.com/repos/koushik4475/we-secure/releases/latest` over HTTPS. It shows a newer release link only when the stable release tag and both expected assets match. This link check does not verify downloaded APK bytes or the publisher's signing certificate; verify the APK and checksum before installing.
+
+### Production release gate
+
+Pull requests and `main` pushes run analysis, tests, lint and a debug APK build without production signing secrets. A production APK is built only for a `vMAJOR.MINOR.PATCH+BUILD` tag push after validation passes. The tag must match `pubspec.yaml` and the current remote `main` commit. The release job verifies the previous published APK and checksum, package ID, version, ABI and signing certificate before publishing the new APK and sidecar. It then verifies both assets through GitHub's latest-release endpoint. A missing previous release or unverifiable signing continuity blocks publication.
+
+Configure the GitHub `production` environment with required reviewers and restrict it to version tags before using this pipeline. Keep the Android signing secrets in that environment. A passing workflow does not establish successful installation on a real device; test an update from the previous version before claiming device verification.
 
 ---
 
-## Features (Current Build)
-- **Quick & Complete Device Audit:** Checks user apps (`QS-1`), Accessibility / Notification / Device Admin (`QS-2`), Screen Overlay & All-Files (`QS-3`), Install Source (`QS-4`), Device Security Settings (`QS-5`), Camera/Mic/Location/Background Location (`QS-6`), Media/Files (`QS-7`), SMS/OTP risk (`QS-8`), and newly gained powerful accesses (`AL-3`).
-- **Clear Findings & Safety:** Severity (`Critical` / `High` / `Medium` / `Low`) with icon + label, confidence (`Confirmed` / `Likely` / `Possible`), direct **Open Fix in Settings**, **Trust app** (re-flagged if certificate or permissions change), and a **Not checked** section for any unavailable check.
-- **Local-Only Storage:** Findings stay on your device in Kotlin-owned SQLite (`allowBackup="false"`), with one-tap **Delete all app data**.
+## Working tree features
+
+- **Quick Scan** checks visible user apps and enabled special services. **Extended Audit** includes visible system apps. Neither inspects file contents or identifies malware.
+- **Privacy** distinguishes reported grants, denials, special access and unavailable states. Users can review recent activity in Android privacy settings. Screen protections cover We-Secure only.
+- **Alerts** includes changes between comparable snapshots. Acknowledgement applies to one finding for up to seven days. Installation, signer, version and evidence changes invalidate it.
+- **Guardian** is optional after a baseline. Android schedules a battery-aware check roughly every six hours. Doze, force-stop and OS policy can delay it. Notification denial leaves manual review available. The separate Settings history retains prior audit findings.
+- **Local data** lives in app-private SQLite. Backups and device transfer are excluded. Old audits are pruned on successful scans after 30 days. Delete all data stops Guardian and clears the audit database. The database is not independently encrypted.
+- **Distribution** requires review of broad package visibility. QUERY_ALL_PACKAGES supports discovery of previously unknown non-launcher packages. The scoped lint exception does not authorize Play distribution.
 
 ---
 

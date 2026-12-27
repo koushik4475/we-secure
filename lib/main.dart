@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/apps_screen.dart';
+import 'screens/alerts_screen.dart';
 import 'screens/first_run_screen.dart';
-import 'screens/history_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/privacy_screen.dart';
 import 'screens/results_screen.dart';
 import 'screens/scan_progress_screen.dart';
 import 'screens/settings_screen.dart';
@@ -16,10 +17,7 @@ void main() {
 }
 
 class WeSecureApp extends StatefulWidget {
-  const WeSecureApp({
-    super.key,
-    this.controller,
-  });
+  const WeSecureApp({super.key, this.controller});
 
   final WeSecureController? controller;
 
@@ -79,10 +77,7 @@ class _WeSecureAppState extends State<WeSecureApp> {
 }
 
 class MainShell extends StatefulWidget {
-  const MainShell({
-    super.key,
-    required this.controller,
-  });
+  const MainShell({super.key, required this.controller});
 
   final WeSecureController controller;
 
@@ -95,9 +90,9 @@ class _MainShellState extends State<MainShell> {
 
   static const _titles = [
     'We-Secure',
-    'Results',
+    'Privacy',
     'Audited Apps',
-    'Scan History',
+    'Alerts',
     'Settings',
   ];
 
@@ -106,18 +101,23 @@ class _MainShellState extends State<MainShell> {
     final pages = [
       HomeScreen(
         controller: widget.controller,
-        onOpenResults: () => setState(() => _selectedIndex = 1),
+        onOpenResults: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Results')),
+              body: ResultsScreen(controller: widget.controller),
+            ),
+          ),
+        ),
       ),
-      ResultsScreen(controller: widget.controller),
+      PrivacyScreen(controller: widget.controller),
       AppsScreen(controller: widget.controller),
-      HistoryScreen(controller: widget.controller),
+      AlertsScreen(controller: widget.controller),
       SettingsScreen(controller: widget.controller),
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_titles[_selectedIndex]),
-      ),
+      appBar: AppBar(title: Text(_titles[_selectedIndex])),
       body: Column(
         children: [
           if (widget.controller.errorMessage != null)
@@ -145,9 +145,9 @@ class _MainShellState extends State<MainShell> {
             label: 'Home',
           ),
           NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment_rounded),
-            label: 'Results',
+            icon: Icon(Icons.privacy_tip_outlined),
+            selectedIcon: Icon(Icons.privacy_tip_rounded),
+            label: 'Privacy',
           ),
           NavigationDestination(
             icon: Icon(Icons.apps_outlined),
@@ -155,9 +155,9 @@ class _MainShellState extends State<MainShell> {
             label: 'Apps',
           ),
           NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history_rounded),
-            label: 'History',
+            icon: Icon(Icons.notifications_outlined),
+            selectedIcon: Icon(Icons.notifications_rounded),
+            label: 'Alerts',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),

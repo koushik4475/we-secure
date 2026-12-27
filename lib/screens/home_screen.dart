@@ -28,14 +28,18 @@ class HomeScreen extends StatelessWidget {
         .toList();
 
     final counts = <Severity, int>{
-      Severity.critical:
-          openFindings.where((f) => f.severity == Severity.critical).length,
-      Severity.high:
-          openFindings.where((f) => f.severity == Severity.high).length,
-      Severity.medium:
-          openFindings.where((f) => f.severity == Severity.medium).length,
-      Severity.low:
-          openFindings.where((f) => f.severity == Severity.low).length,
+      Severity.critical: openFindings
+          .where((f) => f.severity == Severity.critical)
+          .length,
+      Severity.high: openFindings
+          .where((f) => f.severity == Severity.high)
+          .length,
+      Severity.medium: openFindings
+          .where((f) => f.severity == Severity.medium)
+          .length,
+      Severity.low: openFindings
+          .where((f) => f.severity == Severity.low)
+          .length,
     };
 
     return RefreshIndicator(
@@ -104,8 +108,11 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.schedule_rounded,
-                          size: 20, color: colorScheme.primary),
+                      Icon(
+                        Icons.schedule_rounded,
+                        size: 20,
+                        color: colorScheme.primary,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Latest Scan',
@@ -119,25 +126,32 @@ class HomeScreen extends StatelessWidget {
                   Text(
                     latestCompletedScan == null
                         ? 'No completed scan yet'
-                        : '${latestCompletedScan.type == ScanType.quick ? 'Quick Scan' : 'Complete Scan'} • ${_formatTimestamp(latestCompletedScan.finishedAtMs ?? latestCompletedScan.startedAtMs)}',
+                        : '${latestCompletedScan.type == ScanType.quick ? 'Quick Scan' : 'Extended Audit'} • ${_formatTimestamp(latestCompletedScan.finishedAtMs ?? latestCompletedScan.startedAtMs)}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  if (latestScan != null && latestScan.status != 'completed') ...[
+                  if (latestScan != null &&
+                      latestScan.status != 'completed') ...[
                     const SizedBox(height: 10),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
-                        color: colorScheme.errorContainer
-                            .withValues(alpha: 0.45),
+                        color: colorScheme.errorContainer.withValues(
+                          alpha: 0.45,
+                        ),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.info_outline_rounded,
-                              size: 18, color: colorScheme.onErrorContainer),
+                          Icon(
+                            Icons.info_outline_rounded,
+                            size: 18,
+                            color: colorScheme.onErrorContainer,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -164,17 +178,22 @@ class HomeScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
-                            color: colorScheme.secondaryContainer
-                                .withValues(alpha: 0.5),
+                            color: colorScheme.secondaryContainer.withValues(
+                              alpha: 0.5,
+                            ),
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
                             children: [
-                              Icon(Icons.help_outline_rounded,
-                                  size: 18,
-                                  color: colorScheme.onSecondaryContainer),
+                              Icon(
+                                Icons.help_outline_rounded,
+                                size: 18,
+                                color: colorScheme.onSecondaryContainer,
+                              ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
@@ -210,13 +229,13 @@ class HomeScreen extends StatelessWidget {
                       Expanded(
                         child: Semantics(
                           button: true,
-                          label: 'Start Complete Scan',
+                          label: 'Start Extended Audit',
                           child: OutlinedButton.icon(
                             onPressed: controller.isScanning
                                 ? null
                                 : () => controller.startScan(ScanType.complete),
                             icon: const Icon(Icons.manage_search_rounded),
-                            label: const Text('Complete Scan'),
+                            label: const Text('Extended Audit'),
                           ),
                         ),
                       ),
@@ -269,12 +288,15 @@ class HomeScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
                             decoration: BoxDecoration(
                               color: bg,
                               borderRadius: BorderRadius.circular(12),
-                              border:
-                                  Border.all(color: fg.withValues(alpha: 0.3)),
+                              border: Border.all(
+                                color: fg.withValues(alpha: 0.3),
+                              ),
                             ),
                             child: Row(
                               children: [
@@ -290,16 +312,16 @@ class HomeScreen extends StatelessWidget {
                                         label,
                                         style: theme.textTheme.labelMedium
                                             ?.copyWith(
-                                          color: fg,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                              color: fg,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                       ),
                                       Text(
                                         '$count',
                                         style: theme.textTheme.titleMedium
                                             ?.copyWith(
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                       ),
                                     ],
                                   ),
@@ -325,11 +347,13 @@ class HomeScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(alpha: 0.6),
+                      color: colorScheme.primaryContainer.withValues(
+                        alpha: 0.6,
+                      ),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(
-                      watchStatus?.enabled == true
+                      watchStatus?.scheduled == true
                           ? Icons.visibility_rounded
                           : Icons.visibility_off_outlined,
                       color: colorScheme.primary,
@@ -341,15 +365,20 @@ class HomeScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Live Watch',
+                          'Guardian',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          watchStatus?.statusText ??
-                              'Live Watch status unavailable.',
+                          watchStatus?.running == true
+                              ? 'Checking now'
+                              : watchStatus?.scheduled == true
+                              ? '${watchStatus?.statusText}. Android may delay checks.'
+                              : watchStatus?.enabled == true
+                              ? 'Requested, but scheduling is unverified.'
+                              : 'Off. Opt in from Settings after a manual audit.',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),

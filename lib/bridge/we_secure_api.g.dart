@@ -14,44 +14,32 @@ PlatformException _createConnectionError(String channelName) {
     message: 'Unable to establish connection on channel: "$channelName".',
   );
 }
+
 bool _deepEquals(Object? a, Object? b) {
   if (a is List && b is List) {
     return a.length == b.length &&
-        a.indexed
-        .every(((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]));
+        a.indexed.every(
+          ((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]),
+        );
   }
   if (a is Map && b is Map) {
-    return a.length == b.length && a.entries.every((MapEntry<Object?, Object?> entry) =>
-        (b as Map<Object?, Object?>).containsKey(entry.key) &&
-        _deepEquals(entry.value, b[entry.key]));
+    return a.length == b.length &&
+        a.entries.every(
+          (MapEntry<Object?, Object?> entry) =>
+              (b as Map<Object?, Object?>).containsKey(entry.key) &&
+              _deepEquals(entry.value, b[entry.key]),
+        );
   }
   return a == b;
 }
 
+enum ScanType { quick, complete }
 
-enum ScanType {
-  quick,
-  complete,
-}
+enum Severity { critical, high, medium, low }
 
-enum Severity {
-  critical,
-  high,
-  medium,
-  low,
-}
+enum Confidence { confirmed, likely, possible }
 
-enum Confidence {
-  confirmed,
-  likely,
-  possible,
-}
-
-enum FindingStatus {
-  open,
-  trusted,
-  resolved,
-}
+enum FindingStatus { open, trusted, resolved }
 
 class ScanSummary {
   ScanSummary({
@@ -103,7 +91,8 @@ class ScanSummary {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ScanSummary decode(Object result) {
     result as List<Object?>;
@@ -135,8 +124,7 @@ class ScanSummary {
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => Object.hashAll(_toList())
-;
+  int get hashCode => Object.hashAll(_toList());
 }
 
 class ScanProgressEvent {
@@ -162,18 +150,12 @@ class ScanProgressEvent {
   String? error;
 
   List<Object?> _toList() {
-    return <Object?>[
-      scanId,
-      step,
-      progress,
-      currentLabel,
-      done,
-      error,
-    ];
+    return <Object?>[scanId, step, progress, currentLabel, done, error];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ScanProgressEvent decode(Object result) {
     result as List<Object?>;
@@ -201,8 +183,7 @@ class ScanProgressEvent {
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => Object.hashAll(_toList())
-;
+  int get hashCode => Object.hashAll(_toList());
 }
 
 class FindingItem {
@@ -267,7 +248,8 @@ class FindingItem {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static FindingItem decode(Object result) {
     result as List<Object?>;
@@ -302,8 +284,7 @@ class FindingItem {
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => Object.hashAll(_toList())
-;
+  int get hashCode => Object.hashAll(_toList());
 }
 
 class AuditedApp {
@@ -330,6 +311,8 @@ class AuditedApp {
     required this.hasSmsAccess,
     required this.isTrusted,
     required this.updatedAtMs,
+    this.evidence,
+    this.firstInstalledAtMs,
   });
 
   String packageName;
@@ -376,6 +359,10 @@ class AuditedApp {
 
   int updatedAtMs;
 
+  Map<String, String>? evidence;
+
+  int? firstInstalledAtMs;
+
   List<Object?> _toList() {
     return <Object?>[
       packageName,
@@ -400,11 +387,14 @@ class AuditedApp {
       hasSmsAccess,
       isTrusted,
       updatedAtMs,
+      evidence,
+      firstInstalledAtMs,
     ];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static AuditedApp decode(Object result) {
     result as List<Object?>;
@@ -431,6 +421,8 @@ class AuditedApp {
       hasSmsAccess: result[19]! as bool,
       isTrusted: result[20]! as bool,
       updatedAtMs: result[21]! as int,
+      evidence: (result[22] as Map<Object?, Object?>?)?.cast<String, String>(),
+      firstInstalledAtMs: result[23] as int?,
     );
   }
 
@@ -448,8 +440,7 @@ class AuditedApp {
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => Object.hashAll(_toList())
-;
+  int get hashCode => Object.hashAll(_toList());
 }
 
 class TrustedApp {
@@ -482,7 +473,8 @@ class TrustedApp {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static TrustedApp decode(Object result) {
     result as List<Object?>;
@@ -509,8 +501,7 @@ class TrustedApp {
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => Object.hashAll(_toList())
-;
+  int get hashCode => Object.hashAll(_toList());
 }
 
 class WatchStatus {
@@ -518,6 +509,11 @@ class WatchStatus {
     required this.enabled,
     required this.supportedInBuild,
     required this.statusText,
+    this.scheduled,
+    this.running,
+    this.canNotify,
+    this.lastSuccessMs,
+    this.lastError,
   });
 
   bool enabled;
@@ -526,16 +522,32 @@ class WatchStatus {
 
   String statusText;
 
+  bool? scheduled;
+
+  bool? running;
+
+  bool? canNotify;
+
+  int? lastSuccessMs;
+
+  String? lastError;
+
   List<Object?> _toList() {
     return <Object?>[
       enabled,
       supportedInBuild,
       statusText,
+      scheduled,
+      running,
+      canNotify,
+      lastSuccessMs,
+      lastError,
     ];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static WatchStatus decode(Object result) {
     result as List<Object?>;
@@ -543,6 +555,11 @@ class WatchStatus {
       enabled: result[0]! as bool,
       supportedInBuild: result[1]! as bool,
       statusText: result[2]! as String,
+      scheduled: result[3] as bool?,
+      running: result[4] as bool?,
+      canNotify: result[5] as bool?,
+      lastSuccessMs: result[6] as int?,
+      lastError: result[7] as String?,
     );
   }
 
@@ -560,8 +577,7 @@ class WatchStatus {
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => Object.hashAll(_toList())
-;
+  int get hashCode => Object.hashAll(_toList());
 }
 
 class PermissionStatusSummary {
@@ -590,7 +606,8 @@ class PermissionStatusSummary {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static PermissionStatusSummary decode(Object result) {
     result as List<Object?>;
@@ -616,8 +633,7 @@ class PermissionStatusSummary {
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => Object.hashAll(_toList())
-;
+  int get hashCode => Object.hashAll(_toList());
 }
 
 class AppUpdateInfo {
@@ -662,7 +678,8 @@ class AppUpdateInfo {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static AppUpdateInfo decode(Object result) {
     result as List<Object?>;
@@ -692,10 +709,8 @@ class AppUpdateInfo {
 
   @override
   // ignore: avoid_equals_and_hash_code_on_mutable_classes
-  int get hashCode => Object.hashAll(_toList())
-;
+  int get hashCode => Object.hashAll(_toList());
 }
-
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -704,40 +719,40 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    }    else if (value is ScanType) {
+    } else if (value is ScanType) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    }    else if (value is Severity) {
+    } else if (value is Severity) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    }    else if (value is Confidence) {
+    } else if (value is Confidence) {
       buffer.putUint8(131);
       writeValue(buffer, value.index);
-    }    else if (value is FindingStatus) {
+    } else if (value is FindingStatus) {
       buffer.putUint8(132);
       writeValue(buffer, value.index);
-    }    else if (value is ScanSummary) {
+    } else if (value is ScanSummary) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is ScanProgressEvent) {
+    } else if (value is ScanProgressEvent) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    }    else if (value is FindingItem) {
+    } else if (value is FindingItem) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    }    else if (value is AuditedApp) {
+    } else if (value is AuditedApp) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    }    else if (value is TrustedApp) {
+    } else if (value is TrustedApp) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    }    else if (value is WatchStatus) {
+    } else if (value is WatchStatus) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    }    else if (value is PermissionStatusSummary) {
+    } else if (value is PermissionStatusSummary) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    }    else if (value is AppUpdateInfo) {
+    } else if (value is AppUpdateInfo) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
     } else {
@@ -748,33 +763,33 @@ class _PigeonCodec extends StandardMessageCodec {
   @override
   Object? readValueOfType(int type, ReadBuffer buffer) {
     switch (type) {
-      case 129: 
+      case 129:
         final int? value = readValue(buffer) as int?;
         return value == null ? null : ScanType.values[value];
-      case 130: 
+      case 130:
         final int? value = readValue(buffer) as int?;
         return value == null ? null : Severity.values[value];
-      case 131: 
+      case 131:
         final int? value = readValue(buffer) as int?;
         return value == null ? null : Confidence.values[value];
-      case 132: 
+      case 132:
         final int? value = readValue(buffer) as int?;
         return value == null ? null : FindingStatus.values[value];
-      case 133: 
+      case 133:
         return ScanSummary.decode(readValue(buffer)!);
-      case 134: 
+      case 134:
         return ScanProgressEvent.decode(readValue(buffer)!);
-      case 135: 
+      case 135:
         return FindingItem.decode(readValue(buffer)!);
-      case 136: 
+      case 136:
         return AuditedApp.decode(readValue(buffer)!);
-      case 137: 
+      case 137:
         return TrustedApp.decode(readValue(buffer)!);
-      case 138: 
+      case 138:
         return WatchStatus.decode(readValue(buffer)!);
-      case 139: 
+      case 139:
         return PermissionStatusSummary.decode(readValue(buffer)!);
-      case 140: 
+      case 140:
         return AppUpdateInfo.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -782,15 +797,21 @@ class _PigeonCodec extends StandardMessageCodec {
   }
 }
 
-const StandardMethodCodec pigeonMethodCodec = StandardMethodCodec(_PigeonCodec());
+const StandardMethodCodec pigeonMethodCodec = StandardMethodCodec(
+  _PigeonCodec(),
+);
 
 class WeSecureHostApi {
   /// Constructor for [WeSecureHostApi].  The [binaryMessenger] named argument is
   /// available for dependency injection.  If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
-  WeSecureHostApi({BinaryMessenger? binaryMessenger, String messageChannelSuffix = ''})
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+  WeSecureHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
   final BinaryMessenger? pigeonVar_binaryMessenger;
 
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
@@ -798,13 +819,17 @@ class WeSecureHostApi {
   final String pigeonVar_messageChannelSuffix;
 
   Future<String> startScan(ScanType type) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.startScan$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.startScan$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[type],
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[type]);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -826,12 +851,14 @@ class WeSecureHostApi {
   }
 
   Future<void> cancelScan() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.cancelScan$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.cancelScan$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -849,12 +876,14 @@ class WeSecureHostApi {
   }
 
   Future<ScanSummary?> getLatestScan() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getLatestScan$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.getLatestScan$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -872,12 +901,14 @@ class WeSecureHostApi {
   }
 
   Future<ScanSummary?> getLatestCompletedScan() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getLatestCompletedScan$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.getLatestCompletedScan$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -895,12 +926,14 @@ class WeSecureHostApi {
   }
 
   Future<List<ScanSummary>> getScanHistory() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getScanHistory$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.getScanHistory$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -923,13 +956,17 @@ class WeSecureHostApi {
   }
 
   Future<List<FindingItem>> getFindings(String? scanId) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getFindings$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.getFindings$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[scanId],
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[scanId]);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -951,12 +988,14 @@ class WeSecureHostApi {
   }
 
   Future<List<AuditedApp>> getApps() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getApps$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.getApps$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -979,12 +1018,14 @@ class WeSecureHostApi {
   }
 
   Future<List<TrustedApp>> getTrustedApps() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getTrustedApps$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.getTrustedApps$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -1006,14 +1047,70 @@ class WeSecureHostApi {
     }
   }
 
-  Future<void> trustApp(String packageName) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.trustApp$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
+  Future<void> acknowledgeFinding(String findingId) async {
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.acknowledgeFinding$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[findingId],
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[packageName]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else {
+      return;
+    }
+  }
+
+  Future<void> openPrivacySettings() async {
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.openPrivacySettings$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else {
+      return;
+    }
+  }
+
+  Future<void> trustApp(String packageName) async {
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.trustApp$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[packageName],
+    );
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -1030,13 +1127,17 @@ class WeSecureHostApi {
   }
 
   Future<void> untrustApp(String packageName) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.untrustApp$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.untrustApp$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[packageName],
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[packageName]);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -1053,13 +1154,17 @@ class WeSecureHostApi {
   }
 
   Future<bool> openFix(String findingId) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.openFix$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.openFix$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[findingId],
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[findingId]);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -1081,12 +1186,14 @@ class WeSecureHostApi {
   }
 
   Future<WatchStatus> getWatchStatus() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getWatchStatus$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.getWatchStatus$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -1109,13 +1216,17 @@ class WeSecureHostApi {
   }
 
   Future<WatchStatus> setWatch(bool enabled) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.setWatch$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.setWatch$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[enabled],
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[enabled]);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -1137,12 +1248,14 @@ class WeSecureHostApi {
   }
 
   Future<PermissionStatusSummary> getPermissionStatus() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getPermissionStatus$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.getPermissionStatus$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -1165,12 +1278,14 @@ class WeSecureHostApi {
   }
 
   Future<bool> hasAcknowledgedFirstRun() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.hasAcknowledgedFirstRun$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.hasAcknowledgedFirstRun$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -1193,12 +1308,14 @@ class WeSecureHostApi {
   }
 
   Future<void> setFirstRunAcknowledged() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.setFirstRunAcknowledged$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.setFirstRunAcknowledged$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -1216,12 +1333,14 @@ class WeSecureHostApi {
   }
 
   Future<void> deleteAllData() async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.deleteAllData$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.deleteAllData$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
@@ -1239,13 +1358,17 @@ class WeSecureHostApi {
   }
 
   Future<AppUpdateInfo> checkForUpdate(bool force) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.checkForUpdate$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.checkForUpdate$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[force],
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[force]);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -1267,13 +1390,17 @@ class WeSecureHostApi {
   }
 
   Future<bool> openUpdateReleasePage(String url) async {
-    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.openUpdateReleasePage$pigeonVar_messageChannelSuffix';
-    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.we_secure.WeSecureHostApi.openUpdateReleasePage$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[url],
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[url]);
     final List<Object?>? pigeonVar_replyList =
         await pigeonVar_sendFuture as List<Object?>?;
     if (pigeonVar_replyList == null) {
@@ -1295,14 +1422,15 @@ class WeSecureHostApi {
   }
 }
 
-Stream<ScanProgressEvent> streamProgress( {String instanceName = ''}) {
+Stream<ScanProgressEvent> streamProgress({String instanceName = ''}) {
   if (instanceName.isNotEmpty) {
     instanceName = '.$instanceName';
   }
-  final EventChannel streamProgressChannel =
-      EventChannel('dev.flutter.pigeon.we_secure.WeSecureScanEvents.streamProgress$instanceName', pigeonMethodCodec);
+  final EventChannel streamProgressChannel = EventChannel(
+    'dev.flutter.pigeon.we_secure.WeSecureScanEvents.streamProgress$instanceName',
+    pigeonMethodCodec,
+  );
   return streamProgressChannel.receiveBroadcastStream().map((dynamic event) {
     return event as ScanProgressEvent;
   });
 }
-    

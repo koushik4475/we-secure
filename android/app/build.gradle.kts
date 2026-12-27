@@ -54,12 +54,12 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
+    }
+
+    if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) } && !hasReleaseSigning) {
+        throw GradleException("Production release signing is mandatory; all four signing values and the keystore file are required.")
     }
 }
 
@@ -74,5 +74,7 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime:2.10.1")
+    testImplementation("org.json:json:20250517")
     testImplementation("junit:junit:4.13.2")
 }

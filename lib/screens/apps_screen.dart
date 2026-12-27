@@ -13,18 +13,15 @@ enum AppFilter {
   cameraMicLocation('Camera/Mic/Location'),
   mediaFiles('Media/Files'),
   smsOtp('SMS (OTP risk)'),
-  unknownSource('Unknown Source'),
-  trusted('Trusted');
+  unknownSource('Other/unknown installer'),
+  system('System');
 
   const AppFilter(this.label);
   final String label;
 }
 
 class AppsScreen extends StatefulWidget {
-  const AppsScreen({
-    super.key,
-    required this.controller,
-  });
+  const AppsScreen({super.key, required this.controller});
 
   final WeSecureController controller;
 
@@ -34,6 +31,7 @@ class AppsScreen extends StatefulWidget {
 
 class _AppsScreenState extends State<AppsScreen> {
   AppFilter _selectedFilter = AppFilter.all;
+  String _query = '';
 
   List<AuditedApp> _filterApps(List<AuditedApp> apps) {
     switch (_selectedFilter) {
@@ -51,11 +49,13 @@ class _AppsScreenState extends State<AppsScreen> {
         return apps.where((a) => a.hasAllFiles).toList();
       case AppFilter.cameraMicLocation:
         return apps
-            .where((a) =>
-                a.hasCamera ||
-                a.hasMic ||
-                a.hasLocation ||
-                a.hasBackgroundLocation)
+            .where(
+              (a) =>
+                  a.hasCamera ||
+                  a.hasMic ||
+                  a.hasLocation ||
+                  a.hasBackgroundLocation,
+            )
             .toList();
       case AppFilter.mediaFiles:
         return apps.where((a) => a.hasMediaAccess || a.hasAllFiles).toList();
@@ -63,8 +63,8 @@ class _AppsScreenState extends State<AppsScreen> {
         return apps.where((a) => a.hasSmsAccess).toList();
       case AppFilter.unknownSource:
         return apps.where((a) => !a.isKnownStore && !a.isSystem).toList();
-      case AppFilter.trusted:
-        return apps.where((a) => a.isTrusted).toList();
+      case AppFilter.system:
+        return apps.where((a) => a.isSystem).toList();
     }
   }
 
@@ -72,10 +72,27 @@ class _AppsScreenState extends State<AppsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final filtered = _filterApps(widget.controller.apps);
+    final filtered = _filterApps(widget.controller.apps)
+        .where(
+          (app) =>
+              app.label.toLowerCase().contains(_query) ||
+              app.packageName.toLowerCase().contains(_query),
+        )
+        .toList();
 
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: TextField(
+            decoration: const InputDecoration(
+              labelText: 'Search audited apps',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onChanged: (value) =>
+                setState(() => _query = value.trim().toLowerCase()),
+          ),
+        ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -124,16 +141,7 @@ class _AppsScreenState extends State<AppsScreen> {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final app = filtered[index];
-                      return _AppCard(
-                        app: app,
-                        onToggleTrust: () {
-                          if (app.isTrusted) {
-                            widget.controller.untrustApp(app.packageName);
-                          } else {
-                            widget.controller.trustApp(app.packageName);
-                          }
-                        },
-                      );
+                      return _AppCard(app: app);
                     },
                   ),
                 ),
@@ -144,13 +152,9 @@ class _AppsScreenState extends State<AppsScreen> {
 }
 
 class _AppCard extends StatelessWidget {
-  const _AppCard({
-    required this.app,
-    required this.onToggleTrust,
-  });
+  const _AppCard({required this.app});
 
   final AuditedApp app;
-  final VoidCallback onToggleTrust;
 
   @override
   Widget build(BuildContext context) {
@@ -159,19 +163,7 @@ class _AppCard extends StatelessWidget {
 
     final tags = <String>[
       if (app.isSystem) 'System',
-      if (app.hasAccessibility) 'Accessibility',
-      if (app.hasNotificationAccess) 'Notifications',
-      if (app.isDeviceAdmin) 'Device Admin',
-      if (app.hasOverlay) 'Overlay',
-      if (app.hasAllFiles) 'All-Files',
-      if (app.hasCamera) 'Camera',
-      if (app.hasMic) 'Mic',
-      if (app.hasLocation) 'Location',
-      if (app.hasBackgroundLocation) 'Background Location',
-      if (app.hasMediaAccess) 'Media',
-      if (app.hasSmsAccess) 'SMS',
-      if (!app.isKnownStore && !app.isSystem) 'Unknown Source',
-      if (app.isTrusted) 'Trusted',
+      if (!app.isKnownStore && !app.isSystem) 'Other/unknown installer',
     ];
 
     return Card(
@@ -212,16 +204,6 @@ class _AppCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                Semantics(
-                  button: true,
-                  label: app.isTrusted
-                      ? 'Untrust ${app.label}'
-                      : 'Trust ${app.label}',
-                  child: TextButton(
-                    onPressed: onToggleTrust,
-                    child: Text(app.isTrusted ? 'Untrust' : 'Trust'),
-                  ),
-                ),
               ],
             ),
             if (tags.isNotEmpty) ...[
@@ -233,10 +215,13 @@ class _AppCard extends StatelessWidget {
                     .map(
                       (tag) => Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
-                          color: colorScheme.secondaryContainer
-                              .withValues(alpha: 0.65),
+                          color: colorScheme.secondaryContainer.withValues(
+                            alpha: 0.65,
+                          ),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -251,6 +236,26 @@ class _AppCard extends StatelessWidget {
                     .toList(),
               ),
             ],
+            const SizedBox(height: 8),
+            Text(
+              'Profile: current accessible profile • Last checked: ${DateTime.fromMillisecondsSinceEpoch(app.updatedAtMs).toLocal()}',
+              style: theme.textTheme.bodySmall,
+            ),
+            Text(
+              'Signer SHA-256: ${app.certificateHash.isEmpty ? 'Unknown' : app.certificateHash}',
+              style: theme.textTheme.bodySmall,
+            ),
+            if (app.evidence?.isNotEmpty == true)
+              for (final entry in app.evidence!.entries)
+                Text(
+                  '${entry.key}: ${entry.value}',
+                  style: theme.textTheme.bodySmall,
+                )
+            else
+              Text(
+                'Permission grants and special access were not verified for this app.',
+                style: theme.textTheme.bodySmall,
+              ),
           ],
         ),
       ),
