@@ -103,6 +103,10 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         callback(Result.success(db.getLatestScan()))
     }
 
+    override fun getLatestCompletedScan(callback: (Result<ScanSummary?>) -> Unit) {
+        callback(Result.success(db.getLatestCompletedScan()))
+    }
+
     override fun getScanHistory(callback: (Result<List<ScanSummary>>) -> Unit) {
         callback(Result.success(db.getScanHistory()))
     }

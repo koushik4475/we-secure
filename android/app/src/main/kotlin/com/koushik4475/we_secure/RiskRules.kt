@@ -22,6 +22,9 @@ object RiskRules {
     const val RULE_MEDIUM_DEVICE_ADMIN = "MEDIUM_DEVICE_ADMIN"
     const val RULE_MEDIUM_OVERLAY = "MEDIUM_OVERLAY_ACCESS"
     const val RULE_MEDIUM_ALL_FILES = "MEDIUM_ALL_FILES_ACCESS"
+    const val RULE_MEDIUM_BACKGROUND_LOCATION = "MEDIUM_BACKGROUND_LOCATION"
+    const val RULE_MEDIUM_SMS_ACCESS = "MEDIUM_SMS_ACCESS"
+    const val RULE_AL3_ACCESS_GAINED = "AL3_NEW_POWERFUL_ACCESS"
     const val RULE_LOW_NO_SCREEN_LOCK = "LOW_NO_SCREEN_LOCK"
     const val RULE_LOW_DEVELOPER_OPTIONS = "LOW_DEVELOPER_OPTIONS"
     const val RULE_LOW_USB_DEBUGGING = "LOW_USB_DEBUGGING"
@@ -45,6 +48,9 @@ object RiskRules {
         val hasCamera: Boolean = false,
         val hasMic: Boolean = false,
         val hasLocation: Boolean = false,
+        val hasBackgroundLocation: Boolean = false,
+        val hasMediaAccess: Boolean = false,
+        val hasSmsAccess: Boolean = false,
         /**
          * True when accessibility/admin is actively enabled on the device (yields CONFIRMED).
          * False if only declared/inferred without active state (yields LIKELY).
@@ -62,7 +68,8 @@ object RiskRules {
     data class AppEvaluationResult(
         val findings: List<FindingItem>,
         val isEffectivelyTrusted: Boolean,
-        val trustInvalidated: Boolean
+        val trustInvalidated: Boolean,
+        val newlyGainedAccesses: List<String> = emptyList()
     )
 
     /**
@@ -78,6 +85,9 @@ object RiskRules {
         if (app.hasCamera) perms.add("CAMERA")
         if (app.hasMic) perms.add("RECORD_AUDIO")
         if (app.hasLocation) perms.add("LOCATION")
+        if (app.hasBackgroundLocation) perms.add("ACCESS_BACKGROUND_LOCATION")
+        if (app.hasMediaAccess) perms.add("MEDIA_ACCESS")
+        if (app.hasSmsAccess) perms.add("SMS_ACCESS")
         return perms.sorted()
     }
 
@@ -98,9 +108,25 @@ object RiskRules {
                 hasAllFiles = app.hasAllFiles,
                 hasCamera = app.hasCamera,
                 hasMic = app.hasMic,
-                hasLocation = app.hasLocation
+                hasLocation = app.hasLocation,
+                hasBackgroundLocation = app.hasBackgroundLocation,
+                hasMediaAccess = app.hasMediaAccess,
+                hasSmsAccess = app.hasSmsAccess
             )
         )
+    }
+
+    fun detectNewlyGainedAccesses(previous: AuditedApp?, current: AppSignals): List<String> {
+        if (previous == null) return emptyList()
+        val gained = mutableListOf<String>()
+        if (!previous.hasAccessibility && current.hasAccessibility) gained.add("Accessibility Service")
+        if (!previous.hasNotificationAccess && current.hasNotificationAccess) gained.add("Notification Access")
+        if (!previous.isDeviceAdmin && current.isDeviceAdmin) gained.add("Device Admin")
+        if (!previous.hasOverlay && current.hasOverlay) gained.add("Display Over Other Apps")
+        if (!previous.hasAllFiles && current.hasAllFiles) gained.add("All-Files Access")
+        if (!previous.hasSmsAccess && current.hasSmsAccess) gained.add("SMS Access")
+        if (!previous.hasBackgroundLocation && current.hasBackgroundLocation) gained.add("Background Location")
+        return gained
     }
 
     fun isTrustInvalidated(app: AppSignals, trustedApp: TrustedApp?): Boolean {
@@ -114,16 +140,9 @@ object RiskRules {
     fun evaluateApp(
         scanId: String,
         app: AppSignals,
-        trustedApp: TrustedApp? = null
+        trustedApp: TrustedApp? = null,
+        previousApp: AuditedApp? = null
     ): AppEvaluationResult {
-        if (app.isSystem) {
-            return AppEvaluationResult(
-                findings = emptyList(),
-                isEffectivelyTrusted = trustedApp != null && !isTrustInvalidated(app, trustedApp),
-                trustInvalidated = isTrustInvalidated(app, trustedApp)
-            )
-        }
-
         val trustInvalidated = isTrustInvalidated(app, trustedApp)
         val isEffectivelyTrusted = trustedApp != null && !trustInvalidated
 
@@ -131,7 +150,8 @@ object RiskRules {
             return AppEvaluationResult(
                 findings = emptyList(),
                 isEffectivelyTrusted = true,
-                trustInvalidated = false
+                trustInvalidated = false,
+                newlyGainedAccesses = emptyList()
             )
         }
 
@@ -143,65 +163,70 @@ object RiskRules {
             ""
         }
         val sourceLabel = app.installSource ?: "unknown/sideloaded source"
+        val prefix = if (app.isSystem) "[System App] " else ""
+        val systemNote = if (app.isSystem) "Preinstalled system app. " else ""
 
         var accessibilityFlaggedHigh = false
         var deviceAdminFlaggedHigh = false
 
-        // High Rule 1: Unknown install source AND (accessibility enabled OR device admin active)
-        if (unknownSource && (app.hasAccessibility || app.isDeviceAdmin)) {
-            val capabilities = mutableListOf<String>()
-            if (app.hasAccessibility) {
-                capabilities.add("Accessibility Service")
-                accessibilityFlaggedHigh = true
-            }
-            if (app.isDeviceAdmin) {
-                capabilities.add("Device Admin")
-                deviceAdminFlaggedHigh = true
-            }
-            val confidence = if (app.privilegedStateConfirmed) Confidence.CONFIRMED else Confidence.LIKELY
-            val fixAction = if (app.hasAccessibility) FIX_ACCESSIBILITY_SETTINGS else FIX_APP_DETAILS
-            findings.add(
-                FindingItem(
-                    id = "${scanId}_${app.packageName}_$RULE_HIGH_UNKNOWN_PRIVILEGED",
-                    scanId = scanId,
-                    target = app.label,
-                    packageName = app.packageName,
-                    ruleId = RULE_HIGH_UNKNOWN_PRIVILEGED,
-                    severity = Severity.HIGH,
-                    confidence = confidence,
-                    title = "${app.label} has privileged control from an unknown source",
-                    evidence = "Installed from $sourceLabel with ${capabilities.joinToString(" and ")} enabled.$trustNote",
-                    fixAction = fixAction,
-                    hasFixAction = true,
-                    canTrust = true,
-                    status = FindingStatus.OPEN
+        // High rules apply only to non-system apps (never rank preinstalled system apps High solely for system permissions)
+        if (!app.isSystem) {
+            // High Rule 1: Unknown install source AND (accessibility enabled OR device admin active)
+            if (unknownSource && (app.hasAccessibility || app.isDeviceAdmin)) {
+                val capabilities = mutableListOf<String>()
+                if (app.hasAccessibility) {
+                    capabilities.add("Accessibility Service")
+                    accessibilityFlaggedHigh = true
+                }
+                if (app.isDeviceAdmin) {
+                    capabilities.add("Device Admin")
+                    deviceAdminFlaggedHigh = true
+                }
+                val confidence = if (app.privilegedStateConfirmed) Confidence.CONFIRMED else Confidence.LIKELY
+                val fixAction = if (app.hasAccessibility) FIX_ACCESSIBILITY_SETTINGS else FIX_APP_DETAILS
+                findings.add(
+                    FindingItem(
+                        id = "${scanId}_${app.packageName}_$RULE_HIGH_UNKNOWN_PRIVILEGED",
+                        scanId = scanId,
+                        target = app.label,
+                        packageName = app.packageName,
+                        ruleId = RULE_HIGH_UNKNOWN_PRIVILEGED,
+                        severity = Severity.HIGH,
+                        confidence = confidence,
+                        title = "${app.label} has privileged control from an unknown source",
+                        evidence = "Installed from $sourceLabel with ${capabilities.joinToString(" and ")} enabled.$trustNote",
+                        fixAction = fixAction,
+                        hasFixAction = true,
+                        canTrust = true,
+                        status = FindingStatus.OPEN
+                    )
                 )
-            )
-        }
+            }
 
-        // High Rule 2: Unknown install source AND no launcher icon AND (mic OR camera OR location)
-        if (unknownSource && !app.hasLauncher && (app.hasMic || app.hasCamera || app.hasLocation)) {
-            val sensors = mutableListOf<String>()
-            if (app.hasMic) sensors.add("microphone")
-            if (app.hasCamera) sensors.add("camera")
-            if (app.hasLocation) sensors.add("location")
-            findings.add(
-                FindingItem(
-                    id = "${scanId}_${app.packageName}_$RULE_HIGH_HIDDEN_SENSOR",
-                    scanId = scanId,
-                    target = app.label,
-                    packageName = app.packageName,
-                    ruleId = RULE_HIGH_HIDDEN_SENSOR,
-                    severity = Severity.HIGH,
-                    confidence = Confidence.LIKELY,
-                    title = "${app.label} is a hidden app with sensor access",
-                    evidence = "Installed from $sourceLabel with no launcher icon and access to ${sensors.joinToString(", ")}.$trustNote",
-                    fixAction = FIX_APP_DETAILS,
-                    hasFixAction = true,
-                    canTrust = true,
-                    status = FindingStatus.OPEN
+            // High Rule 2: Unknown install source AND no launcher icon AND (mic OR camera OR location)
+            if (unknownSource && !app.hasLauncher && (app.hasMic || app.hasCamera || app.hasLocation)) {
+                val sensors = mutableListOf<String>()
+                if (app.hasMic) sensors.add("microphone")
+                if (app.hasCamera) sensors.add("camera")
+                if (app.hasLocation) sensors.add("location")
+                findings.add(
+                    FindingItem(
+                        id = "${scanId}_${app.packageName}_$RULE_HIGH_HIDDEN_SENSOR",
+                        scanId = scanId,
+                        target = app.label,
+                        packageName = app.packageName,
+                        ruleId = RULE_HIGH_HIDDEN_SENSOR,
+                        severity = Severity.HIGH,
+                        confidence = Confidence.LIKELY,
+                        title = "${app.label} is a hidden app with sensor access",
+                        evidence = "Installed from $sourceLabel with no launcher icon and access to ${sensors.joinToString(", ")}.$trustNote",
+                        fixAction = FIX_APP_DETAILS,
+                        hasFixAction = true,
+                        canTrust = true,
+                        status = FindingStatus.OPEN
+                    )
                 )
-            )
+            }
         }
 
         // Medium Rules: Any one powerful access on an app not effectively trusted
@@ -215,8 +240,8 @@ object RiskRules {
                     ruleId = RULE_MEDIUM_ACCESSIBILITY,
                     severity = Severity.MEDIUM,
                     confidence = Confidence.CONFIRMED,
-                    title = "${app.label} has Accessibility access",
-                    evidence = "Accessibility Service is enabled for ${app.packageName}, allowing screen reading and UI interaction.$trustNote",
+                    title = "${prefix}${app.label} has Accessibility access",
+                    evidence = "${systemNote}Accessibility Service is enabled for ${app.packageName}, allowing screen reading and UI interaction.$trustNote",
                     fixAction = FIX_ACCESSIBILITY_SETTINGS,
                     hasFixAction = true,
                     canTrust = true,
@@ -235,8 +260,8 @@ object RiskRules {
                     ruleId = RULE_MEDIUM_NOTIFICATION,
                     severity = Severity.MEDIUM,
                     confidence = Confidence.CONFIRMED,
-                    title = "${app.label} can read notifications",
-                    evidence = "Notification listener access is enabled for ${app.packageName}, which can expose OTPs and messages.$trustNote",
+                    title = "${prefix}${app.label} can read notifications",
+                    evidence = "${systemNote}Notification listener access is enabled for ${app.packageName}, which can expose OTPs and messages.$trustNote",
                     fixAction = FIX_NOTIFICATION_LISTENER_SETTINGS,
                     hasFixAction = true,
                     canTrust = true,
@@ -255,8 +280,8 @@ object RiskRules {
                     ruleId = RULE_MEDIUM_DEVICE_ADMIN,
                     severity = Severity.MEDIUM,
                     confidence = Confidence.CONFIRMED,
-                    title = "${app.label} is an active Device Admin",
-                    evidence = "Device Administrator privileges are active for ${app.packageName}, which can restrict uninstallation or lock the device.$trustNote",
+                    title = "${prefix}${app.label} is an active Device Admin",
+                    evidence = "${systemNote}Device Administrator privileges are active for ${app.packageName}, which can restrict uninstallation or lock the device.$trustNote",
                     fixAction = FIX_APP_DETAILS,
                     hasFixAction = true,
                     canTrust = true,
@@ -281,8 +306,8 @@ object RiskRules {
                     ruleId = RULE_MEDIUM_OVERLAY,
                     severity = Severity.MEDIUM,
                     confidence = confidence,
-                    title = "${app.label} can draw over other apps",
-                    evidence = "$stateDesc.$trustNote",
+                    title = "${prefix}${app.label} can draw over other apps",
+                    evidence = "${systemNote}$stateDesc.$trustNote",
                     fixAction = FIX_OVERLAY_PERMISSION,
                     hasFixAction = true,
                     canTrust = true,
@@ -307,9 +332,70 @@ object RiskRules {
                     ruleId = RULE_MEDIUM_ALL_FILES,
                     severity = Severity.MEDIUM,
                     confidence = confidence,
-                    title = "${app.label} has All-Files access",
-                    evidence = "$stateDesc.$trustNote",
+                    title = "${prefix}${app.label} has All-Files access",
+                    evidence = "${systemNote}$stateDesc.$trustNote",
                     fixAction = FIX_ALL_FILES_PERMISSION,
+                    hasFixAction = true,
+                    canTrust = true,
+                    status = FindingStatus.OPEN
+                )
+            )
+        }
+
+        if (app.hasBackgroundLocation) {
+            findings.add(
+                FindingItem(
+                    id = "${scanId}_${app.packageName}_$RULE_MEDIUM_BACKGROUND_LOCATION",
+                    scanId = scanId,
+                    target = app.label,
+                    packageName = app.packageName,
+                    ruleId = RULE_MEDIUM_BACKGROUND_LOCATION,
+                    severity = Severity.MEDIUM,
+                    confidence = Confidence.LIKELY,
+                    title = "${prefix}${app.label} can access location in the background",
+                    evidence = "${systemNote}App declares ACCESS_BACKGROUND_LOCATION, allowing continuous location tracking even when not in use.$trustNote",
+                    fixAction = FIX_APP_DETAILS,
+                    hasFixAction = true,
+                    canTrust = true,
+                    status = FindingStatus.OPEN
+                )
+            )
+        }
+
+        if (app.hasSmsAccess) {
+            findings.add(
+                FindingItem(
+                    id = "${scanId}_${app.packageName}_$RULE_MEDIUM_SMS_ACCESS",
+                    scanId = scanId,
+                    target = app.label,
+                    packageName = app.packageName,
+                    ruleId = RULE_MEDIUM_SMS_ACCESS,
+                    severity = Severity.MEDIUM,
+                    confidence = Confidence.LIKELY,
+                    title = "${prefix}${app.label} has SMS access",
+                    evidence = "${systemNote}App declares SMS permissions (READ_SMS / RECEIVE_SMS / MMS / WAP_PUSH), which can expose SMS messages and OTP codes (OTP theft risk).$trustNote",
+                    fixAction = FIX_APP_DETAILS,
+                    hasFixAction = true,
+                    canTrust = true,
+                    status = FindingStatus.OPEN
+                )
+            )
+        }
+
+        val newlyGained = detectNewlyGainedAccesses(previousApp, app)
+        if (newlyGained.isNotEmpty()) {
+            findings.add(
+                FindingItem(
+                    id = "${scanId}_${app.packageName}_$RULE_AL3_ACCESS_GAINED",
+                    scanId = scanId,
+                    target = app.label,
+                    packageName = app.packageName,
+                    ruleId = RULE_AL3_ACCESS_GAINED,
+                    severity = if (app.isSystem) Severity.MEDIUM else Severity.HIGH,
+                    confidence = Confidence.CONFIRMED,
+                    title = "${prefix}${app.label} newly gained powerful access",
+                    evidence = "${systemNote}Since the last audit, ${app.packageName} gained: ${newlyGained.joinToString(", ")}.$trustNote",
+                    fixAction = FIX_APP_DETAILS,
                     hasFixAction = true,
                     canTrust = true,
                     status = FindingStatus.OPEN
@@ -320,7 +406,8 @@ object RiskRules {
         return AppEvaluationResult(
             findings = findings,
             isEffectivelyTrusted = false,
-            trustInvalidated = trustInvalidated
+            trustInvalidated = trustInvalidated,
+            newlyGainedAccesses = newlyGained
         )
     }
 

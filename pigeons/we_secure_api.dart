@@ -129,6 +129,9 @@ class AuditedApp {
     required this.hasCamera,
     required this.hasMic,
     required this.hasLocation,
+    required this.hasBackgroundLocation,
+    required this.hasMediaAccess,
+    required this.hasSmsAccess,
     required this.isTrusted,
     required this.updatedAtMs,
   });
@@ -150,6 +153,9 @@ class AuditedApp {
   bool hasCamera;
   bool hasMic;
   bool hasLocation;
+  bool hasBackgroundLocation;
+  bool hasMediaAccess;
+  bool hasSmsAccess;
   bool isTrusted;
   int updatedAtMs;
 }
@@ -206,6 +212,9 @@ abstract class WeSecureHostApi {
 
   @async
   ScanSummary? getLatestScan();
+
+  @async
+  ScanSummary? getLatestCompletedScan();
 
   @async
   List<ScanSummary> getScanHistory();

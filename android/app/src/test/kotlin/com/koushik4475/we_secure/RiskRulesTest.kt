@@ -24,6 +24,9 @@ class RiskRulesTest {
         hasCamera: Boolean = false,
         hasMic: Boolean = false,
         hasLocation: Boolean = false,
+        hasBackgroundLocation: Boolean = false,
+        hasMediaAccess: Boolean = false,
+        hasSmsAccess: Boolean = false,
         privilegedStateConfirmed: Boolean = true
     ) = RiskRules.AppSignals(
         packageName = packageName,
@@ -43,7 +46,54 @@ class RiskRulesTest {
         hasCamera = hasCamera,
         hasMic = hasMic,
         hasLocation = hasLocation,
+        hasBackgroundLocation = hasBackgroundLocation,
+        hasMediaAccess = hasMediaAccess,
+        hasSmsAccess = hasSmsAccess,
         privilegedStateConfirmed = privilegedStateConfirmed
+    )
+
+    private fun baseAuditedApp(
+        packageName: String = "com.example.app",
+        label: String = "Example App",
+        certificateHash: String = "cert_abc123",
+        isKnownStore: Boolean = true,
+        isSystem: Boolean = false,
+        hasLauncher: Boolean = true,
+        hasAccessibility: Boolean = false,
+        hasNotificationAccess: Boolean = false,
+        isDeviceAdmin: Boolean = false,
+        hasOverlay: Boolean = false,
+        hasAllFiles: Boolean = false,
+        hasCamera: Boolean = false,
+        hasMic: Boolean = false,
+        hasLocation: Boolean = false,
+        hasBackgroundLocation: Boolean = false,
+        hasMediaAccess: Boolean = false,
+        hasSmsAccess: Boolean = false,
+        isTrusted: Boolean = false
+    ) = AuditedApp(
+        packageName = packageName,
+        label = label,
+        certificateHash = certificateHash,
+        versionCode = 1L,
+        versionName = "1.0",
+        installSource = if (isKnownStore) "com.android.vending" else null,
+        isKnownStore = isKnownStore,
+        isSystem = isSystem,
+        hasLauncher = hasLauncher,
+        hasAccessibility = hasAccessibility,
+        hasNotificationAccess = hasNotificationAccess,
+        isDeviceAdmin = isDeviceAdmin,
+        hasOverlay = hasOverlay,
+        hasAllFiles = hasAllFiles,
+        hasCamera = hasCamera,
+        hasMic = hasMic,
+        hasLocation = hasLocation,
+        hasBackgroundLocation = hasBackgroundLocation,
+        hasMediaAccess = hasMediaAccess,
+        hasSmsAccess = hasSmsAccess,
+        isTrusted = isTrusted,
+        updatedAtMs = 1000L
     )
 
     @Test
@@ -234,5 +284,147 @@ class RiskRulesTest {
         val settings = RiskRules.DeviceSettingsSignals(oldSecurityPatchDays = 90L)
         val findings = RiskRules.evaluateDeviceSettings("scan1", settings)
         assertTrue(findings.isEmpty())
+    }
+
+    @Test
+    fun qs6_7_8_backgroundLocationAndSmsAreMedium_mediaAloneNotFlagged() {
+        val app = baseApp(
+            isKnownStore = true,
+            hasBackgroundLocation = true,
+            hasMediaAccess = true,
+            hasSmsAccess = true
+        )
+        val result = RiskRules.evaluateApp("scan1", app)
+
+        assertEquals(2, result.findings.size)
+        assertTrue(result.findings.all { it.severity == Severity.MEDIUM })
+        val ruleIds = result.findings.map { it.ruleId }.toSet()
+        assertTrue(ruleIds.contains(RiskRules.RULE_MEDIUM_BACKGROUND_LOCATION))
+        assertTrue(ruleIds.contains(RiskRules.RULE_MEDIUM_SMS_ACCESS))
+        val smsFinding = result.findings.first { it.ruleId == RiskRules.RULE_MEDIUM_SMS_ACCESS }
+        assertTrue(smsFinding.evidence.contains("OTP", ignoreCase = true))
+
+        val mediaOnly = baseApp(isKnownStore = false, hasMediaAccess = true)
+        assertTrue(RiskRules.evaluateApp("scan1", mediaOnly).findings.isEmpty())
+    }
+
+    @Test
+    fun powerfulPermissionSignature_includesNewCapabilities() {
+        val app = baseApp(
+            hasBackgroundLocation = true,
+            hasMediaAccess = true,
+            hasSmsAccess = true
+        )
+        val sig = RiskRules.powerfulPermissionSignature(app)
+        assertTrue(sig.contains("ACCESS_BACKGROUND_LOCATION"))
+        assertTrue(sig.contains("MEDIA_ACCESS"))
+        assertTrue(sig.contains("SMS_ACCESS"))
+    }
+
+    @Test
+    fun al3_newlyGainedPowerfulAccess_producesFindingAndReportsGained() {
+        val previous = baseAuditedApp(
+            packageName = "com.example.chat",
+            label = "Chat App",
+            hasAccessibility = false,
+            hasSmsAccess = false
+        )
+        val current = baseApp(
+            packageName = "com.example.chat",
+            label = "Chat App",
+            hasAccessibility = true,
+            hasSmsAccess = true
+        )
+
+        val result = RiskRules.evaluateApp("scan2", current, trustedApp = null, previousApp = previous)
+        assertEquals(listOf("Accessibility Service", "SMS Access"), result.newlyGainedAccesses)
+        val al3 = result.findings.firstOrNull { it.ruleId == RiskRules.RULE_AL3_ACCESS_GAINED }
+        assertTrue(al3 != null)
+        assertEquals(Severity.HIGH, al3!!.severity)
+        assertEquals(Confidence.CONFIRMED, al3.confidence)
+        assertTrue(al3.evidence.contains("Accessibility Service"))
+        assertTrue(al3.evidence.contains("SMS Access"))
+    }
+
+    @Test
+    fun al3_trustedAppGainingNewAccess_invalidatesTrustAndFlagsAl3() {
+        val previous = baseAuditedApp(
+            packageName = "com.example.trusted",
+            label = "Trusted App",
+            certificateHash = "cert_v1",
+            hasNotificationAccess = true,
+            isTrusted = true
+        )
+        val trusted = TrustedApp(
+            packageName = previous.packageName,
+            label = previous.label,
+            certificateHash = "cert_v1",
+            permissions = RiskRules.powerfulPermissionSignature(previous),
+            trustedAtMs = 500L
+        )
+        val current = baseApp(
+            packageName = previous.packageName,
+            label = previous.label,
+            certificateHash = "cert_v1",
+            hasNotificationAccess = true,
+            hasSmsAccess = true
+        )
+
+        val result = RiskRules.evaluateApp("scan2", current, trustedApp = trusted, previousApp = previous)
+        assertTrue(result.trustInvalidated)
+        assertFalse(result.isEffectivelyTrusted)
+        assertEquals(listOf("SMS Access"), result.newlyGainedAccesses)
+        assertTrue(result.findings.any { it.ruleId == RiskRules.RULE_AL3_ACCESS_GAINED })
+    }
+
+    @Test
+    fun systemApp_assessedSeparatelyNeverHighAndPrefixed() {
+        val sysApp = baseApp(
+            packageName = "com.android.systemui",
+            label = "System UI",
+            isKnownStore = false,
+            isSystem = true,
+            hasLauncher = false,
+            hasAccessibility = true,
+            hasMic = true,
+            hasSmsAccess = true
+        )
+        val previous = baseAuditedApp(
+            packageName = "com.android.systemui",
+            label = "System UI",
+            isKnownStore = false,
+            isSystem = true,
+            hasLauncher = false,
+            hasAccessibility = false
+        )
+
+        val result = RiskRules.evaluateApp("scan1", sysApp, previousApp = previous)
+        assertTrue(result.findings.isNotEmpty())
+        assertTrue(result.findings.none { it.severity == Severity.HIGH || it.severity == Severity.CRITICAL })
+        assertTrue(result.findings.all { it.severity == Severity.MEDIUM })
+        assertTrue(result.findings.all { it.title.startsWith("[System App] ") })
+    }
+
+    @Test
+    fun failedCheckReporting_recordsDescriptiveReasonOnNullOrException() {
+        val skipped = LinkedHashSet<String>()
+        skipped.add(DeviceAuditScanner.SKIP_PHASE3_APK_HASH)
+        skipped.add(DeviceAuditScanner.SKIP_PHASE3_USER_FILES)
+
+        val nullResult = DeviceAuditScanner.runCheckOrSkip("Notification listener check", skipped, emptySet<String>()) {
+            null
+        }
+        assertTrue(nullResult.isEmpty())
+
+        val errorResult = DeviceAuditScanner.runCheckOrSkip("Screen lock check", skipped, false) {
+            throw SecurityException("Permission denied")
+        }
+        assertFalse(errorResult)
+
+        assertEquals(4, skipped.size)
+        assertTrue(skipped.any { it.contains("APK & file malware hash scan (Phase 3)") })
+        assertTrue(skipped.any { it.contains("User-accessible file scan (Phase 3)") })
+        assertTrue(skipped.any { it.contains("Notification listener check") && it.contains("null") })
+        assertTrue(skipped.any { it.contains("Screen lock check") && it.contains("Permission denied") })
     }
 }

@@ -307,6 +307,9 @@ data class AuditedApp (
   val hasCamera: Boolean,
   val hasMic: Boolean,
   val hasLocation: Boolean,
+  val hasBackgroundLocation: Boolean,
+  val hasMediaAccess: Boolean,
+  val hasSmsAccess: Boolean,
   val isTrusted: Boolean,
   val updatedAtMs: Long
 )
@@ -330,9 +333,12 @@ data class AuditedApp (
       val hasCamera = pigeonVar_list[14] as Boolean
       val hasMic = pigeonVar_list[15] as Boolean
       val hasLocation = pigeonVar_list[16] as Boolean
-      val isTrusted = pigeonVar_list[17] as Boolean
-      val updatedAtMs = pigeonVar_list[18] as Long
-      return AuditedApp(packageName, label, certificateHash, versionCode, versionName, installSource, isKnownStore, isSystem, hasLauncher, hasAccessibility, hasNotificationAccess, isDeviceAdmin, hasOverlay, hasAllFiles, hasCamera, hasMic, hasLocation, isTrusted, updatedAtMs)
+      val hasBackgroundLocation = pigeonVar_list[17] as Boolean
+      val hasMediaAccess = pigeonVar_list[18] as Boolean
+      val hasSmsAccess = pigeonVar_list[19] as Boolean
+      val isTrusted = pigeonVar_list[20] as Boolean
+      val updatedAtMs = pigeonVar_list[21] as Long
+      return AuditedApp(packageName, label, certificateHash, versionCode, versionName, installSource, isKnownStore, isSystem, hasLauncher, hasAccessibility, hasNotificationAccess, isDeviceAdmin, hasOverlay, hasAllFiles, hasCamera, hasMic, hasLocation, hasBackgroundLocation, hasMediaAccess, hasSmsAccess, isTrusted, updatedAtMs)
     }
   }
   fun toList(): List<Any?> {
@@ -354,6 +360,9 @@ data class AuditedApp (
       hasCamera,
       hasMic,
       hasLocation,
+      hasBackgroundLocation,
+      hasMediaAccess,
+      hasSmsAccess,
       isTrusted,
       updatedAtMs,
     )
@@ -600,6 +609,7 @@ interface WeSecureHostApi {
   fun startScan(type: ScanType, callback: (Result<String>) -> Unit)
   fun cancelScan(callback: (Result<Unit>) -> Unit)
   fun getLatestScan(callback: (Result<ScanSummary?>) -> Unit)
+  fun getLatestCompletedScan(callback: (Result<ScanSummary?>) -> Unit)
   fun getScanHistory(callback: (Result<List<ScanSummary>>) -> Unit)
   fun getFindings(scanId: String?, callback: (Result<List<FindingItem>>) -> Unit)
   fun getApps(callback: (Result<List<AuditedApp>>) -> Unit)
@@ -665,6 +675,24 @@ interface WeSecureHostApi {
         if (api != null) {
           channel.setMessageHandler { _, reply ->
             api.getLatestScan{ result: Result<ScanSummary?> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.getLatestCompletedScan$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.getLatestCompletedScan{ result: Result<ScanSummary?> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(WeSecureApiPigeonUtils.wrapError(error))

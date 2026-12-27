@@ -325,6 +325,9 @@ class AuditedApp {
     required this.hasCamera,
     required this.hasMic,
     required this.hasLocation,
+    required this.hasBackgroundLocation,
+    required this.hasMediaAccess,
+    required this.hasSmsAccess,
     required this.isTrusted,
     required this.updatedAtMs,
   });
@@ -363,6 +366,12 @@ class AuditedApp {
 
   bool hasLocation;
 
+  bool hasBackgroundLocation;
+
+  bool hasMediaAccess;
+
+  bool hasSmsAccess;
+
   bool isTrusted;
 
   int updatedAtMs;
@@ -386,6 +395,9 @@ class AuditedApp {
       hasCamera,
       hasMic,
       hasLocation,
+      hasBackgroundLocation,
+      hasMediaAccess,
+      hasSmsAccess,
       isTrusted,
       updatedAtMs,
     ];
@@ -414,8 +426,11 @@ class AuditedApp {
       hasCamera: result[14]! as bool,
       hasMic: result[15]! as bool,
       hasLocation: result[16]! as bool,
-      isTrusted: result[17]! as bool,
-      updatedAtMs: result[18]! as int,
+      hasBackgroundLocation: result[17]! as bool,
+      hasMediaAccess: result[18]! as bool,
+      hasSmsAccess: result[19]! as bool,
+      isTrusted: result[20]! as bool,
+      updatedAtMs: result[21]! as int,
     );
   }
 
@@ -754,6 +769,29 @@ class WeSecureHostApi {
 
   Future<ScanSummary?> getLatestScan() async {
     final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getLatestScan$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else {
+      return (pigeonVar_replyList[0] as ScanSummary?);
+    }
+  }
+
+  Future<ScanSummary?> getLatestCompletedScan() async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getLatestCompletedScan$pigeonVar_messageChannelSuffix';
     final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,

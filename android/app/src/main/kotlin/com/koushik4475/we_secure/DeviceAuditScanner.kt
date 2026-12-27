@@ -38,7 +38,29 @@ class DeviceAuditScanner(
         const val SKIP_APP_OPS_RESTRICTED =
             "Overlay & all-files runtime state (OS restricted reading other apps' app-ops)"
         const val SKIP_PHASE3_APK_HASH =
-            "File & APK malware hash scan (Complete Scan — Phase 3)"
+            "APK & file malware hash scan (Phase 3)"
+        const val SKIP_PHASE3_USER_FILES =
+            "User-accessible file scan (Phase 3)"
+
+        internal fun <T> runCheckOrSkip(
+            checkName: String,
+            skippedChecks: MutableSet<String>,
+            fallback: T,
+            block: () -> T?
+        ): T {
+            return try {
+                val result = block()
+                if (result == null) {
+                    skippedChecks.add("$checkName (unavailable / returned null)")
+                    fallback
+                } else {
+                    result
+                }
+            } catch (e: Exception) {
+                skippedChecks.add("$checkName failed (${e.message ?: e.javaClass.simpleName})")
+                fallback
+            }
+        }
     }
 
     fun runScan(
@@ -49,9 +71,8 @@ class DeviceAuditScanner(
     ): ScanSummary {
         val startedAt = System.currentTimeMillis()
         val skippedChecks = LinkedHashSet<String>()
-        if (type == ScanType.QUICK) {
-            skippedChecks.add(SKIP_PHASE3_APK_HASH)
-        }
+        skippedChecks.add(SKIP_PHASE3_APK_HASH)
+        skippedChecks.add(SKIP_PHASE3_USER_FILES)
 
         val initialSummary = ScanSummary(
             id = scanId,
@@ -121,31 +142,17 @@ class DeviceAuditScanner(
                 error = null
             )
         )
-        val accessibilityPackages = getEnabledAccessibilityPackages()
-        val notificationPackages = getEnabledNotificationListenerPackages()
-        val deviceAdminPackages = getActiveDeviceAdminPackages()
+        val accessibilityPackages = getEnabledAccessibilityPackages(skippedChecks)
+        val notificationPackages = getEnabledNotificationListenerPackages(skippedChecks)
+        val deviceAdminPackages = getActiveDeviceAdminPackages(skippedChecks)
 
-        val lastScanTimeMs = db.getLastScanTimeMs()
         val trustedMap = db.getTrustedAppsMap()
-        val previouslyFlagged = db.getPreviouslyFlaggedPackages()
-        val recheckSet = previouslyFlagged + trustedMap.keys
+        val previousAppsMap = db.getAppsMap()
 
         val packagesToAudit = allPackages.filter { pkg ->
             val appInfo = pkg.applicationInfo ?: return@filter false
             val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            if (type == ScanType.COMPLETE) {
-                true
-            } else {
-                if (isSystem) {
-                    false
-                } else if (lastScanTimeMs == 0L) {
-                    true
-                } else {
-                    pkg.firstInstallTime >= lastScanTimeMs ||
-                        pkg.lastUpdateTime >= lastScanTimeMs ||
-                        recheckSet.contains(pkg.packageName)
-                }
-            }
+            type == ScanType.COMPLETE || !isSystem
         }
 
         val auditedApps = mutableListOf<AuditedApp>()
@@ -195,6 +202,16 @@ class DeviceAuditScanner(
             val hasMic = requestedPerms.contains(android.Manifest.permission.RECORD_AUDIO)
             val hasLocation = requestedPerms.contains(android.Manifest.permission.ACCESS_FINE_LOCATION) ||
                 requestedPerms.contains(android.Manifest.permission.ACCESS_COARSE_LOCATION)
+            val hasBackgroundLocation = requestedPerms.contains("android.permission.ACCESS_BACKGROUND_LOCATION")
+            val hasMediaAccess = requestedPerms.contains("android.permission.READ_MEDIA_IMAGES") ||
+                requestedPerms.contains("android.permission.READ_MEDIA_VIDEO") ||
+                requestedPerms.contains("android.permission.READ_MEDIA_AUDIO") ||
+                requestedPerms.contains(android.Manifest.permission.READ_EXTERNAL_STORAGE) ||
+                requestedPerms.contains(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            val hasSmsAccess = requestedPerms.contains(android.Manifest.permission.READ_SMS) ||
+                requestedPerms.contains(android.Manifest.permission.RECEIVE_SMS) ||
+                requestedPerms.contains(android.Manifest.permission.RECEIVE_MMS) ||
+                requestedPerms.contains(android.Manifest.permission.RECEIVE_WAP_PUSH)
 
             val hasAccessibility = accessibilityPackages.contains(packageName)
             val hasNotificationAccess = notificationPackages.contains(packageName)
@@ -274,17 +291,28 @@ class DeviceAuditScanner(
                 hasCamera = hasCamera,
                 hasMic = hasMic,
                 hasLocation = hasLocation,
+                hasBackgroundLocation = hasBackgroundLocation,
+                hasMediaAccess = hasMediaAccess,
+                hasSmsAccess = hasSmsAccess,
                 privilegedStateConfirmed = true
             )
 
             val trustedRecord = trustedMap[packageName]
-            val eval = RiskRules.evaluateApp(scanId, signals, trustedRecord)
+            val previousRecord = previousAppsMap[packageName]
+            val eval = RiskRules.evaluateApp(scanId, signals, trustedRecord, previousRecord)
             if (eval.trustInvalidated && trustedRecord != null) {
                 db.untrustApp(packageName)
                 db.logEvent(
                     "TRUST_INVALIDATED",
                     packageName,
                     "Certificate or powerful permission set changed since trust"
+                )
+            }
+            if (eval.newlyGainedAccesses.isNotEmpty()) {
+                db.logEvent(
+                    "ACCESS_GAINED",
+                    packageName,
+                    "Newly gained powerful access: ${eval.newlyGainedAccesses.joinToString(", ")}"
                 )
             }
             allFindings.addAll(eval.findings)
@@ -308,6 +336,9 @@ class DeviceAuditScanner(
                     hasCamera = hasCamera,
                     hasMic = hasMic,
                     hasLocation = hasLocation,
+                    hasBackgroundLocation = hasBackgroundLocation,
+                    hasMediaAccess = hasMediaAccess,
+                    hasSmsAccess = hasSmsAccess,
                     isTrusted = eval.isEffectivelyTrusted,
                     updatedAtMs = System.currentTimeMillis()
                 )
@@ -329,7 +360,7 @@ class DeviceAuditScanner(
                 error = null
             )
         )
-        val deviceSignals = readDeviceSettingsSignals()
+        val deviceSignals = readDeviceSettingsSignals(skippedChecks)
         allFindings.addAll(RiskRules.evaluateDeviceSettings(scanId, deviceSignals))
 
         val finishedAt = System.currentTimeMillis()
@@ -448,33 +479,32 @@ class DeviceAuditScanner(
         return cancelled
     }
 
-    private fun getEnabledAccessibilityPackages(): Set<String> {
-        val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-            ?: return emptySet()
-        return try {
+    private fun getEnabledAccessibilityPackages(skippedChecks: MutableSet<String>): Set<String> {
+        return runCheckOrSkip("Accessibility services check", skippedChecks, emptySet()) {
+            val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+                ?: return@runCheckOrSkip null
             am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
                 .mapNotNull { it.resolveInfo?.serviceInfo?.packageName }
                 .toSet()
-        } catch (_: Exception) {
-            emptySet()
         }
     }
 
-    private fun getEnabledNotificationListenerPackages(): Set<String> {
-        val raw = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-            ?: return emptySet()
-        return raw.split(":")
-            .mapNotNull { ComponentName.unflattenFromString(it.trim())?.packageName }
-            .toSet()
+    private fun getEnabledNotificationListenerPackages(skippedChecks: MutableSet<String>): Set<String> {
+        return runCheckOrSkip("Notification listener check", skippedChecks, emptySet()) {
+            val raw = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+                ?: return@runCheckOrSkip null
+            raw.split(":")
+                .mapNotNull { ComponentName.unflattenFromString(it.trim())?.packageName }
+                .toSet()
+        }
     }
 
-    private fun getActiveDeviceAdminPackages(): Set<String> {
-        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
-            ?: return emptySet()
-        return try {
-            dpm.activeAdmins?.map { it.packageName }?.toSet() ?: emptySet()
-        } catch (_: Exception) {
-            emptySet()
+    private fun getActiveDeviceAdminPackages(skippedChecks: MutableSet<String>): Set<String> {
+        return runCheckOrSkip("Device admin check", skippedChecks, emptySet()) {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+                ?: return@runCheckOrSkip null
+            val admins = dpm.activeAdmins ?: return@runCheckOrSkip null
+            admins.map { it.packageName }.toSet()
         }
     }
 
@@ -534,23 +564,28 @@ class DeviceAuditScanner(
         }
     }
 
-    private fun readDeviceSettingsSignals(): RiskRules.DeviceSettingsSignals {
-        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val noScreenLock = km != null && !km.isDeviceSecure
+    private fun readDeviceSettingsSignals(skippedChecks: MutableSet<String>): RiskRules.DeviceSettingsSignals {
+        val noScreenLock = runCheckOrSkip("Screen lock check", skippedChecks, false) {
+            val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                ?: return@runCheckOrSkip null
+            !km.isDeviceSecure
+        }
 
-        val devEnabled = Settings.Global.getInt(
-            context.contentResolver,
-            Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
-            0
-        ) == 1
+        val devEnabled = runCheckOrSkip("Developer options check", skippedChecks, false) {
+            Settings.Global.getInt(
+                context.contentResolver,
+                Settings.Global.DEVELOPMENT_SETTINGS_ENABLED
+            ) == 1
+        }
 
-        val adbEnabled = Settings.Global.getInt(
-            context.contentResolver,
-            Settings.Global.ADB_ENABLED,
-            0
-        ) == 1
+        val adbEnabled = runCheckOrSkip("USB debugging (ADB) check", skippedChecks, false) {
+            Settings.Global.getInt(
+                context.contentResolver,
+                Settings.Global.ADB_ENABLED
+            ) == 1
+        }
 
-        val patchDays: Long? = try {
+        val patchDays: Long? = runCheckOrSkip("Security patch level check", skippedChecks, null) {
             val patchStr = Build.VERSION.SECURITY_PATCH
             if (patchStr.isNullOrBlank()) {
                 null
@@ -558,8 +593,6 @@ class DeviceAuditScanner(
                 val patchDate = LocalDate.parse(patchStr)
                 ChronoUnit.DAYS.between(patchDate, LocalDate.now())
             }
-        } catch (_: Exception) {
-            null
         }
 
         return RiskRules.DeviceSettingsSignals(

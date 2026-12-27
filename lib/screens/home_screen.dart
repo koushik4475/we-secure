@@ -19,6 +19,7 @@ class HomeScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final latestScan = controller.latestScan;
+    final latestCompletedScan = controller.latestCompletedScan;
     final watchStatus = controller.watchStatus;
 
     final openFindings = controller.findings
@@ -62,19 +63,48 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    latestScan == null
-                        ? 'No scan run yet'
-                        : '${latestScan.type == ScanType.quick ? 'Quick Scan' : 'Complete Scan'} • ${_formatTimestamp(latestScan.finishedAtMs ?? latestScan.startedAtMs)}',
+                    latestCompletedScan == null
+                        ? 'No completed scan yet'
+                        : '${latestCompletedScan.type == ScanType.quick ? 'Quick Scan' : 'Complete Scan'} • ${_formatTimestamp(latestCompletedScan.finishedAtMs ?? latestCompletedScan.startedAtMs)}',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  if (latestScan != null &&
-                      latestScan.skippedChecks.isNotEmpty) ...[
+                  if (latestScan != null && latestScan.status != 'completed') ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer
+                            .withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.info_outline_rounded,
+                              size: 18, color: colorScheme.onErrorContainer),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              latestCompletedScan != null
+                                  ? 'Last scan was ${latestScan.status} — showing results from previous completed scan'
+                                  : 'Last scan was ${latestScan.status} — no completed scan yet',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (latestCompletedScan != null &&
+                      latestCompletedScan.skippedChecks.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     Semantics(
                       label:
-                          '${latestScan.skippedChecks.length} checks were not checked',
+                          '${latestCompletedScan.skippedChecks.length} checks were not checked',
                       child: InkWell(
                         onTap: onOpenResults,
                         borderRadius: BorderRadius.circular(8),
@@ -94,7 +124,7 @@ class HomeScreen extends StatelessWidget {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  '${latestScan.skippedChecks.length} check(s) could not run (Not checked). Tap Results to review.',
+                                  '${latestCompletedScan.skippedChecks.length} check(s) could not run (Not checked). Tap Results to review.',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: colorScheme.onSecondaryContainer,
                                   ),

@@ -84,15 +84,19 @@ class FirstRunScreen extends StatelessWidget {
                       const SizedBox(height: 12),
                       const _BulletLine(
                         text:
-                            'Installed apps and where they were installed from.',
+                            'Installed apps and their install source (store vs. sideloaded/unknown source).',
                       ),
                       const _BulletLine(
                         text:
-                            'Powerful permissions such as Accessibility, Notification access, Device Admin, Screen Overlay, and All-Files access.',
+                            'Special accesses such as Accessibility, Notification access, Device Admin, Screen Overlay, and All-Files access.',
                       ),
                       const _BulletLine(
                         text:
-                            'Device security settings and known spyware indicators, checked locally on your phone.',
+                            'Sensitive permissions including Camera, Microphone, Location, Media/Files, and SMS.',
+                      ),
+                      const _BulletLine(
+                        text:
+                            'Device security settings, checked locally on your phone.',
                       ),
                     ],
                   ),
@@ -123,6 +127,10 @@ class FirstRunScreen extends StatelessWidget {
                       const _BulletLine(
                         text:
                             'We-Secure cannot block attacks or exploits, and it cannot catch all spyware (such as hidden system-level or unknown threats).',
+                      ),
+                      const _BulletLine(
+                        text:
+                            'Malware hash scanning and live sensor watching are not included in this build yet.',
                       ),
                       const _BulletLine(
                         text:

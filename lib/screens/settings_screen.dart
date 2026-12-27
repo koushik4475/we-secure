@@ -81,16 +81,42 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         Card(
-          child: Semantics(
-            toggled: controller.onlineLookupEnabled,
-            label: 'Online hash-only lookup toggle',
-            child: SwitchListTile(
-              title: const Text('Online hash-only lookup'),
-              subtitle: const Text(
-                'Off by default. When enabled, only cryptographic app hashes are checked—never personal files or app data.',
-              ),
-              value: controller.onlineLookupEnabled,
-              onChanged: controller.setOnlineLookupEnabled,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Trusted apps',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (controller.trustedApps.isEmpty)
+                  Text(
+                    'No trusted apps yet.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  )
+                else
+                  for (final app in controller.trustedApps)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(app.label),
+                      subtitle: Text(app.packageName),
+                      trailing: Semantics(
+                        button: true,
+                        label: 'Untrust ${app.label}',
+                        child: TextButton(
+                          onPressed: () =>
+                              controller.untrustApp(app.packageName),
+                          child: const Text('Untrust'),
+                        ),
+                      ),
+                    ),
+              ],
             ),
           ),
         ),
@@ -177,7 +203,7 @@ class SettingsScreen extends StatelessWidget {
             'We-Secure performs device audits locally on your phone.\n\n'
             '• No personal files, messages, photos, or browsing history are uploaded.\n'
             '• Scan history, findings, and trusted app lists are stored only on your device.\n'
-            '• Online hash-only lookup is off by default and, if enabled, sends only cryptographic file hashes.\n'
+            '• No online lookup is performed in this version.\n'
             '• You can erase all stored We-Secure data at any time using "Delete all app data".\n\n'
             'Important limitation: We-Secure cannot block exploits or guarantee catching all spyware.',
           ),

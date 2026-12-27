@@ -5,7 +5,7 @@ import '../state/we_secure_controller.dart';
 import '../theme/app_theme.dart';
 import 'finding_detail_screen.dart';
 
-class ResultsScreen extends StatelessWidget {
+class ResultsScreen extends StatefulWidget {
   const ResultsScreen({
     super.key,
     required this.controller,
@@ -14,23 +14,58 @@ class ResultsScreen extends StatelessWidget {
   final WeSecureController controller;
 
   @override
+  State<ResultsScreen> createState() => _ResultsScreenState();
+}
+
+class _ResultsScreenState extends State<ResultsScreen> {
+  bool _groupByApp = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final latestScan = controller.latestScan;
+    final latestScan = widget.controller.latestScan;
+    final latestCompletedScan = widget.controller.latestCompletedScan;
 
     // Ensure findings are ordered Critical -> High -> Medium -> Low.
-    final sortedFindings = List<FindingItem>.from(controller.findings)
+    final sortedFindings = List<FindingItem>.from(widget.controller.findings)
       ..sort((a, b) => a.severity.index.compareTo(b.severity.index));
 
-    final skippedChecks = latestScan?.skippedChecks ?? const <String>[];
+    final skippedChecks =
+        latestCompletedScan?.skippedChecks ?? const <String>[];
 
     return RefreshIndicator(
-      onRefresh: controller.loadAll,
+      onRefresh: widget.controller.loadAll,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (latestScan == null)
+          if (latestScan != null && latestScan.status != 'completed') ...[
+            Card(
+              color: colorScheme.errorContainer.withValues(alpha: 0.45),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded,
+                        color: colorScheme.onErrorContainer),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        latestCompletedScan != null
+                            ? 'Last scan was ${latestScan.status} — showing results from previous completed scan'
+                            : 'Last scan was ${latestScan.status} — no completed scan yet',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (latestCompletedScan == null)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -81,29 +116,58 @@ class ResultsScreen extends StatelessWidget {
               ),
             )
           else ...[
-            Text(
-              'Findings (${sortedFindings.length})',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Findings (${sortedFindings.length})',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Semantics(
+                  button: true,
+                  toggled: _groupByApp,
+                  label: 'Group findings by app',
+                  child: FilterChip(
+                    label: const Text('Group by app'),
+                    selected: _groupByApp,
+                    onSelected: (value) {
+                      setState(() => _groupByApp = value);
+                    },
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
-            for (final finding in sortedFindings) ...[
-              _FindingCard(
-                finding: finding,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => FindingDetailScreen(
-                        controller: controller,
-                        finding: finding,
-                      ),
+            if (!_groupByApp)
+              for (final finding in sortedFindings) ...[
+                _FindingCard(
+                  finding: finding,
+                  onTap: () => _openDetail(context, finding),
+                ),
+                const SizedBox(height: 10),
+              ]
+            else
+              for (final group in _groupFindings(sortedFindings)) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, bottom: 6),
+                  child: Text(
+                    '${group.label} (${group.findings.length})',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.primary,
                     ),
-                  );
-                },
-              ),
-              const SizedBox(height: 10),
-            ],
+                  ),
+                ),
+                for (final finding in group.findings) ...[
+                  _FindingCard(
+                    finding: finding,
+                    onTap: () => _openDetail(context, finding),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ],
           ],
           const SizedBox(height: 18),
           _NotCheckedSection(skippedChecks: skippedChecks),
@@ -111,6 +175,37 @@ class ResultsScreen extends StatelessWidget {
       ),
     );
   }
+
+  void _openDetail(BuildContext context, FindingItem finding) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FindingDetailScreen(
+          controller: widget.controller,
+          finding: finding,
+        ),
+      ),
+    );
+  }
+
+  List<_FindingGroup> _groupFindings(List<FindingItem> findings) {
+    final grouped = <String, List<FindingItem>>{};
+    final labels = <String, String>{};
+    for (final f in findings) {
+      final key = f.packageName ?? f.target;
+      grouped.putIfAbsent(key, () => <FindingItem>[]).add(f);
+      labels.putIfAbsent(key, () => f.target);
+    }
+    return grouped.entries
+        .map((e) => _FindingGroup(label: labels[e.key]!, findings: e.value))
+        .toList();
+  }
+}
+
+class _FindingGroup {
+  const _FindingGroup({required this.label, required this.findings});
+
+  final String label;
+  final List<FindingItem> findings;
 }
 
 class _FindingCard extends StatelessWidget {

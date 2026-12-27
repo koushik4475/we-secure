@@ -11,7 +11,7 @@ class WeSecureDatabase(context: Context) :
 
     companion object {
         const val DB_NAME = "we_secure.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
 
         private const val TABLE_SCAN = "scan"
         private const val TABLE_APP = "app"
@@ -63,6 +63,9 @@ class WeSecureDatabase(context: Context) :
                 has_camera INTEGER NOT NULL,
                 has_mic INTEGER NOT NULL,
                 has_location INTEGER NOT NULL,
+                has_background_location INTEGER NOT NULL DEFAULT 0,
+                has_media_access INTEGER NOT NULL DEFAULT 0,
+                has_sms_access INTEGER NOT NULL DEFAULT 0,
                 is_trusted INTEGER NOT NULL,
                 updated_at_ms INTEGER NOT NULL
             )
@@ -126,7 +129,11 @@ class WeSecureDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 initial schema.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_background_location INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_media_access INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_sms_access INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     @Synchronized
@@ -156,6 +163,20 @@ class WeSecureDatabase(context: Context) :
         val db = readableDatabase
         db.rawQuery(
             "SELECT id, type, started_at_ms, finished_at_ms, status, skipped_checks, critical_count, high_count, medium_count, low_count FROM $TABLE_SCAN ORDER BY started_at_ms DESC LIMIT 1",
+            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return readScanSummary(cursor)
+            }
+        }
+        return null
+    }
+
+    @Synchronized
+    fun getLatestCompletedScan(): ScanSummary? {
+        val db = readableDatabase
+        db.rawQuery(
+            "SELECT id, type, started_at_ms, finished_at_ms, status, skipped_checks, critical_count, high_count, medium_count, low_count FROM $TABLE_SCAN WHERE status = 'completed' ORDER BY started_at_ms DESC LIMIT 1",
             null
         ).use { cursor ->
             if (cursor.moveToFirst()) {
@@ -209,6 +230,9 @@ class WeSecureDatabase(context: Context) :
                     put("has_camera", if (app.hasCamera) 1 else 0)
                     put("has_mic", if (app.hasMic) 1 else 0)
                     put("has_location", if (app.hasLocation) 1 else 0)
+                    put("has_background_location", if (app.hasBackgroundLocation) 1 else 0)
+                    put("has_media_access", if (app.hasMediaAccess) 1 else 0)
+                    put("has_sms_access", if (app.hasSmsAccess) 1 else 0)
                     put("is_trusted", if (app.isTrusted) 1 else 0)
                     put("updated_at_ms", app.updatedAtMs)
                 }
@@ -229,6 +253,7 @@ class WeSecureDatabase(context: Context) :
             SELECT package_name, label, certificate_hash, version_code, version_name, install_source,
                    is_known_store, is_system, has_launcher, has_accessibility, has_notification_access,
                    is_device_admin, has_overlay, has_all_files, has_camera, has_mic, has_location,
+                   has_background_location, has_media_access, has_sms_access,
                    is_trusted, updated_at_ms
             FROM $TABLE_APP
             ORDER BY label COLLATE NOCASE ASC
@@ -243,6 +268,11 @@ class WeSecureDatabase(context: Context) :
     }
 
     @Synchronized
+    fun getAppsMap(): Map<String, AuditedApp> {
+        return getApps().associateBy { it.packageName }
+    }
+
+    @Synchronized
     fun getApp(packageName: String): AuditedApp? {
         val db = readableDatabase
         db.rawQuery(
@@ -250,6 +280,7 @@ class WeSecureDatabase(context: Context) :
             SELECT package_name, label, certificate_hash, version_code, version_name, install_source,
                    is_known_store, is_system, has_launcher, has_accessibility, has_notification_access,
                    is_device_admin, has_overlay, has_all_files, has_camera, has_mic, has_location,
+                   has_background_location, has_media_access, has_sms_access,
                    is_trusted, updated_at_ms
             FROM $TABLE_APP
             WHERE package_name = ?
@@ -304,7 +335,7 @@ class WeSecureDatabase(context: Context) :
 
     @Synchronized
     fun getFindings(scanId: String?): List<FindingItem> {
-        val resolvedScanId = scanId ?: getLatestScan()?.id ?: return emptyList()
+        val resolvedScanId = scanId ?: getLatestCompletedScan()?.id ?: getLatestScan()?.id ?: return emptyList()
         val db = readableDatabase
         val list = mutableListOf<FindingItem>()
         db.rawQuery(
@@ -346,7 +377,7 @@ class WeSecureDatabase(context: Context) :
 
     @Synchronized
     fun getPreviouslyFlaggedPackages(): Set<String> {
-        val latestId = getLatestScan()?.id ?: return emptySet()
+        val latestId = getLatestCompletedScan()?.id ?: getLatestScan()?.id ?: return emptySet()
         val db = readableDatabase
         val result = mutableSetOf<String>()
         db.rawQuery(
@@ -549,8 +580,11 @@ class WeSecureDatabase(context: Context) :
             hasCamera = cursor.getInt(14) == 1,
             hasMic = cursor.getInt(15) == 1,
             hasLocation = cursor.getInt(16) == 1,
-            isTrusted = cursor.getInt(17) == 1,
-            updatedAtMs = cursor.getLong(18)
+            hasBackgroundLocation = cursor.getInt(17) == 1,
+            hasMediaAccess = cursor.getInt(18) == 1,
+            hasSmsAccess = cursor.getInt(19) == 1,
+            isTrusted = cursor.getInt(20) == 1,
+            updatedAtMs = cursor.getLong(21)
         )
     }
 

@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../bridge/we_secure_api.g.dart';
+import '../bridge/we_secure_api.g.dart' as api show streamProgress;
 
 /// Abstraction over the native Android Pigeon bridge for testability.
 abstract class WeSecureBridge {
   Future<String> startScan(ScanType type);
   Future<void> cancelScan();
   Future<ScanSummary?> getLatestScan();
+  Future<ScanSummary?> getLatestCompletedScan();
   Future<List<ScanSummary>> getScanHistory();
   Future<List<FindingItem>> getFindings(String? scanId);
   Future<List<AuditedApp>> getApps();
@@ -40,6 +42,10 @@ class PigeonWeSecureBridge implements WeSecureBridge {
 
   @override
   Future<ScanSummary?> getLatestScan() => _hostApi.getLatestScan();
+
+  @override
+  Future<ScanSummary?> getLatestCompletedScan() =>
+      _hostApi.getLatestCompletedScan();
 
   @override
   Future<List<ScanSummary>> getScanHistory() => _hostApi.getScanHistory();
@@ -84,7 +90,7 @@ class PigeonWeSecureBridge implements WeSecureBridge {
   Future<void> deleteAllData() => _hostApi.deleteAllData();
 
   @override
-  Stream<ScanProgressEvent> streamProgress() => streamProgress();
+  Stream<ScanProgressEvent> streamProgress() => api.streamProgress();
 }
 
 /// Central application state controller for We-Secure.
@@ -103,11 +109,11 @@ class WeSecureController extends ChangeNotifier {
   bool _acknowledgedFirstRun = false;
   bool _isLoading = true;
   bool _isScanning = false;
-  bool _onlineLookupEnabled = false;
   bool _pendingSettingsRecheck = false;
   String? _errorMessage;
 
   ScanSummary? _latestScan;
+  ScanSummary? _latestCompletedScan;
   List<ScanSummary> _history = const [];
   List<FindingItem> _findings = const [];
   List<AuditedApp> _apps = const [];
@@ -119,10 +125,10 @@ class WeSecureController extends ChangeNotifier {
   bool get acknowledgedFirstRun => _acknowledgedFirstRun;
   bool get isLoading => _isLoading;
   bool get isScanning => _isScanning;
-  bool get onlineLookupEnabled => _onlineLookupEnabled;
   String? get errorMessage => _errorMessage;
 
   ScanSummary? get latestScan => _latestScan;
+  ScanSummary? get latestCompletedScan => _latestCompletedScan;
   List<ScanSummary> get history => _history;
   List<FindingItem> get findings => _findings;
   List<AuditedApp> get apps => _apps;
@@ -130,12 +136,6 @@ class WeSecureController extends ChangeNotifier {
   WatchStatus? get watchStatus => _watchStatus;
   PermissionStatusSummary? get permissionStatus => _permissionStatus;
   ScanProgressEvent? get scanProgress => _scanProgress;
-
-  void setOnlineLookupEnabled(bool enabled) {
-    if (_onlineLookupEnabled == enabled) return;
-    _onlineLookupEnabled = enabled;
-    notifyListeners();
-  }
 
   void clearError() {
     if (_errorMessage == null) return;
@@ -152,6 +152,7 @@ class WeSecureController extends ChangeNotifier {
       final results = await Future.wait<dynamic>([
         _bridge.hasAcknowledgedFirstRun(),
         _bridge.getLatestScan(),
+        _bridge.getLatestCompletedScan(),
         _bridge.getScanHistory(),
         _bridge.getApps(),
         _bridge.getTrustedApps(),
@@ -161,15 +162,21 @@ class WeSecureController extends ChangeNotifier {
 
       _acknowledgedFirstRun = results[0] as bool;
       _latestScan = results[1] as ScanSummary?;
-      _history = List<ScanSummary>.unmodifiable(results[2] as List<ScanSummary>);
-      _apps = List<AuditedApp>.unmodifiable(results[3] as List<AuditedApp>);
+      _latestCompletedScan = results[2] as ScanSummary?;
+      _history = List<ScanSummary>.unmodifiable(results[3] as List<ScanSummary>);
+      _apps = List<AuditedApp>.unmodifiable(results[4] as List<AuditedApp>);
       _trustedApps =
-          List<TrustedApp>.unmodifiable(results[4] as List<TrustedApp>);
-      _watchStatus = results[5] as WatchStatus;
-      _permissionStatus = results[6] as PermissionStatusSummary;
+          List<TrustedApp>.unmodifiable(results[5] as List<TrustedApp>);
+      _watchStatus = results[6] as WatchStatus;
+      _permissionStatus = results[7] as PermissionStatusSummary;
 
-      final rawFindings = await _bridge.getFindings(_latestScan?.id);
-      _findings = List<FindingItem>.unmodifiable(_sortFindings(rawFindings));
+      if (_latestCompletedScan != null) {
+        final rawFindings =
+            await _bridge.getFindings(_latestCompletedScan!.id);
+        _findings = List<FindingItem>.unmodifiable(_sortFindings(rawFindings));
+      } else {
+        _findings = const [];
+      }
     } catch (e) {
       _errorMessage = 'Could not load security data: $e';
     } finally {
@@ -306,12 +313,12 @@ class WeSecureController extends ChangeNotifier {
     try {
       await _bridge.deleteAllData();
       _latestScan = null;
+      _latestCompletedScan = null;
       _history = const [];
       _findings = const [];
       _apps = const [];
       _trustedApps = const [];
       _scanProgress = null;
-      _onlineLookupEnabled = false;
       await loadAll();
     } catch (e) {
       _errorMessage = 'Could not delete app data: $e';
@@ -330,11 +337,15 @@ class WeSecureController extends ChangeNotifier {
   Future<void> _refreshAfterResume() async {
     try {
       final latest = await _bridge.getLatestScan();
-      final rawFindings = await _bridge.getFindings(latest?.id);
+      final latestCompleted = await _bridge.getLatestCompletedScan();
+      final rawFindings = latestCompleted != null
+          ? await _bridge.getFindings(latestCompleted.id)
+          : const <FindingItem>[];
       final perms = await _bridge.getPermissionStatus();
       final apps = await _bridge.getApps();
 
       _latestScan = latest;
+      _latestCompletedScan = latestCompleted;
       _findings = List<FindingItem>.unmodifiable(_sortFindings(rawFindings));
       _permissionStatus = perms;
       _apps = List<AuditedApp>.unmodifiable(apps);

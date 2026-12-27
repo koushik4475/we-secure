@@ -10,6 +10,9 @@ enum AppFilter {
   admin('Admin'),
   overlay('Overlay'),
   allFiles('All-Files'),
+  cameraMicLocation('Camera/Mic/Location'),
+  mediaFiles('Media/Files'),
+  smsOtp('SMS (OTP risk)'),
   unknownSource('Unknown Source'),
   trusted('Trusted');
 
@@ -46,6 +49,18 @@ class _AppsScreenState extends State<AppsScreen> {
         return apps.where((a) => a.hasOverlay).toList();
       case AppFilter.allFiles:
         return apps.where((a) => a.hasAllFiles).toList();
+      case AppFilter.cameraMicLocation:
+        return apps
+            .where((a) =>
+                a.hasCamera ||
+                a.hasMic ||
+                a.hasLocation ||
+                a.hasBackgroundLocation)
+            .toList();
+      case AppFilter.mediaFiles:
+        return apps.where((a) => a.hasMediaAccess || a.hasAllFiles).toList();
+      case AppFilter.smsOtp:
+        return apps.where((a) => a.hasSmsAccess).toList();
       case AppFilter.unknownSource:
         return apps.where((a) => !a.isKnownStore && !a.isSystem).toList();
       case AppFilter.trusted:
@@ -143,11 +158,18 @@ class _AppCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     final tags = <String>[
+      if (app.isSystem) 'System',
       if (app.hasAccessibility) 'Accessibility',
       if (app.hasNotificationAccess) 'Notifications',
       if (app.isDeviceAdmin) 'Device Admin',
       if (app.hasOverlay) 'Overlay',
       if (app.hasAllFiles) 'All-Files',
+      if (app.hasCamera) 'Camera',
+      if (app.hasMic) 'Mic',
+      if (app.hasLocation) 'Location',
+      if (app.hasBackgroundLocation) 'Background Location',
+      if (app.hasMediaAccess) 'Media',
+      if (app.hasSmsAccess) 'SMS',
       if (!app.isKnownStore && !app.isSystem) 'Unknown Source',
       if (app.isTrusted) 'Trusted',
     ];
