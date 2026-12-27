@@ -34,9 +34,10 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: yes
         with:
-          api-level: 35
+          api-level: 28
           arch: x86_64
-          target: google_apis
+          target: default
+          emulator-boot-timeout: 900
           working-directory: android
           script: bash ./gradlew connectedDebugAndroidTest --no-daemon
       - run: flutter build apk --debug --no-pub
