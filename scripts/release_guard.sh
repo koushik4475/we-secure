@@ -30,8 +30,17 @@ build_tools() {
 package_line() { "$AAPT" dump badging "$1" | sed -n 's/^package: \(.*\)$/\1/p' | head -1; }
 field() { sed -n "s/.*[[:space:]]$2='\([^']*\)'.*/\1/p" <<< " $1"; }
 signer() {
-  "$APKSIGNER" verify --print-certs "$1" >/dev/null || fail 'Invalid APK signature'
-  "$APKSIGNER" verify --print-certs "$1" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' | sort
+  local out
+  if ! out="$("$APKSIGNER" verify --print-certs "$1" 2>&1)"; then
+    echo "::error::apksigner output: $out" >&2
+    fail 'Invalid APK signature'
+  fi
+  local digests
+  digests="$(printf '%s\n' "$out" | sed -nE '/SourceStamp/!s/.*SHA-256 digest:[[:space:]]*([0-9a-fA-F]{64}).*/\1/p' | tr '[:upper:]' '[:lower:]' | sort)"
+  if [[ -z "$digests" ]]; then
+    echo "::error::apksigner ($APKSIGNER) output had no signer SHA-256 digest: $out" >&2
+  fi
+  printf '%s\n' "$digests"
 }
 assert_release_absent() {
   local status encoded_tag
