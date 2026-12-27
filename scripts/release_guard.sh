@@ -64,7 +64,9 @@ case "$mode" in
     (cd "${RUNNER_TEMP:-/tmp}" && sha256sum --check app-release.apk.sha256) || fail 'Previous APK checksum mismatch'
     mv "${RUNNER_TEMP:-/tmp}/app-release.apk" "$previous"
     build_tools
-    [[ "$(field "$(package_line "$previous")" name)" == com.koushik4475.we_secure ]] || fail 'Previous package differs'
+    previous_package_line="$(package_line "$previous")"
+    previous_package="$(field "$previous_package_line" name)"
+    [[ "$previous_package" == com.koushik4475.we_secure ]] || fail "Previous package differs: '$previous_package' ($previous_package_line)"
     [[ "$(field "$(package_line "$previous")" versionCode)" == "$old_build" ]] || fail 'Previous APK version differs from tag'
     [[ -n "$(signer "$previous")" ]] || fail 'Previous signer unavailable'
     ;;
