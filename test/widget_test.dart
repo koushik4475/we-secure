@@ -681,7 +681,7 @@ void main() {
       expect(find.text('Update available (v1.1.0)'), findsOneWidget);
       expect(
         find.text(
-          'Installed: 1.0.0. Download the latest signed APK from GitHub Releases.',
+          'Installed: 1.0.0. Download both release files and verify the APK with its SHA-256 sidecar before installing.',
         ),
         findsOneWidget,
       );
@@ -726,6 +726,12 @@ void main() {
     expect(find.text('App updates'), findsOneWidget);
     expect(find.text('Current version: 1.0.0'), findsOneWidget);
     expect(find.text('You are on the latest version'), findsOneWidget);
+    expect(
+      find.text(
+        'We-Secure opens GitHub Releases but does not install updates. Verify app-release.apk with app-release.apk.sha256 before installing.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Check for updates'), findsOneWidget);
 
     final checksBeforeTap = bridge.updateCheckCount;

@@ -76,7 +76,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Installed: ${updateInfo.currentVersion}. Download the latest signed APK from GitHub Releases.',
+                                'Installed: ${updateInfo.currentVersion}. Download both release files and verify the APK with its SHA-256 sidecar before installing.',
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: colorScheme.onPrimaryContainer,
                                 ),

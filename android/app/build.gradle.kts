@@ -27,6 +27,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
@@ -75,6 +76,11 @@ flutter {
 
 dependencies {
     implementation("androidx.work:work-runtime:2.10.1")
+    implementation("net.zetetic:sqlcipher-android:4.22.0@aar")
+    implementation("androidx.sqlite:sqlite:2.7.0")
     testImplementation("org.json:json:20250517")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
