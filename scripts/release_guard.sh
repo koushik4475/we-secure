@@ -28,7 +28,7 @@ build_tools() {
   APKSIGNER="$dir/apksigner"
 }
 package_line() { "$AAPT" dump badging "$1" | sed -n 's/^package: \(.*\)$/\1/p' | head -1; }
-field() { sed -n "s/.*$2='\([^']*\)'.*/\1/p" <<< "$1"; }
+field() { sed -n "s/.*[[:space:]]$2='\([^']*\)'.*/\1/p" <<< " $1"; }
 signer() {
   "$APKSIGNER" verify --print-certs "$1" >/dev/null || fail 'Invalid APK signature'
   "$APKSIGNER" verify --print-certs "$1" | sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' | sort
