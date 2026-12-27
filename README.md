@@ -8,8 +8,11 @@ Offline-first Android device audit and spyware-risk inspection app built with **
 
 ## Latest Release
 
-- **Latest Version:** `v1.0.0+4` (GitHub Releases)
+- **Latest Version:** `v1.0.0+5` (GitHub Releases)
 - **Download Latest APK:** [Download from Latest Release](https://github.com/koushik4475/we-secure/releases/latest)
+- **v1.0.0+4 Archive:**
+  - [app-release.apk](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B4/app-release.apk)
+  - [app-release.apk.sha256](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B4/app-release.apk.sha256)
 - **v1.0.0+3 Archive:**
   - [app-release.apk](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B3/app-release.apk)
   - [app-release.apk.sha256](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B3/app-release.apk.sha256)
