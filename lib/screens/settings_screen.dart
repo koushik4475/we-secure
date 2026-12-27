@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../bridge/we_secure_api.g.dart';
 import '../state/we_secure_controller.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -16,6 +17,8 @@ class SettingsScreen extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final watch = controller.watchStatus;
     final perms = controller.permissionStatus;
+    final updateInfo = controller.updateInfo;
+    final isCheckingForUpdate = controller.isCheckingForUpdate;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -158,8 +161,81 @@ class SettingsScreen extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'App updates',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Current version: ${updateInfo?.currentVersion ?? 'Unknown'}',
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _updateStatusText(updateInfo),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: updateInfo?.updateAvailable == true
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    fontWeight: updateInfo?.updateAvailable == true
+                        ? FontWeight.w600
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: isCheckingForUpdate
+                          ? null
+                          : () => controller.checkForUpdate(force: true),
+                      icon: isCheckingForUpdate
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded),
+                      label: const Text('Check for updates'),
+                    ),
+                    if (updateInfo?.updateAvailable == true)
+                      FilledButton(
+                        onPressed: controller.openUpdateReleasePage,
+                        child: const Text('View Update'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
+  }
+
+  String _updateStatusText(AppUpdateInfo? updateInfo) {
+    if (updateInfo == null) {
+      return 'Not checked yet.';
+    }
+    final error = updateInfo.error;
+    if (error != null && error.isNotEmpty) {
+      return 'Update check failed: $error';
+    }
+    if (updateInfo.updateAvailable) {
+      return 'Update available: ${updateInfo.latestVersion ?? 'New release'}';
+    }
+    return 'You are on the latest version';
   }
 
   Future<void> _confirmDeleteAllData(BuildContext context) async {

@@ -12,6 +12,14 @@ class FakeWeSecureBridge implements WeSecureBridge {
   bool deleteAllDataCalled = false;
   String? lastOpenedFixId;
   String? lastTrustedPackage;
+  bool? lastCheckForUpdateForce;
+  String? lastOpenedReleaseUrl;
+
+  AppUpdateInfo updateInfo = AppUpdateInfo(
+    currentVersion: '1.0.0',
+    updateAvailable: false,
+    checkedAtMs: 0,
+  );
 
   ScanSummary? latestScan;
   ScanSummary? latestCompletedScan;
@@ -124,6 +132,18 @@ class FakeWeSecureBridge implements WeSecureBridge {
   @override
   Future<void> untrustApp(String packageName) async {
     trustedApps.removeWhere((a) => a.packageName == packageName);
+  }
+
+  @override
+  Future<AppUpdateInfo> checkForUpdate(bool force) async {
+    lastCheckForUpdateForce = force;
+    return updateInfo;
+  }
+
+  @override
+  Future<bool> openUpdateReleasePage(String url) async {
+    lastOpenedReleaseUrl = url;
+    return true;
   }
 
   void dispose() {
@@ -589,5 +609,80 @@ void main() {
 
     expect(find.text('My Trusted App'), findsNothing);
     expect(find.text('No trusted apps yet.'), findsOneWidget);
+  });
+
+  testWidgets('HomeScreen displays update banner when updateAvailable is true',
+      (WidgetTester tester) async {
+    final bridge = FakeWeSecureBridge()
+      ..firstRunAcknowledged = true
+      ..updateInfo = AppUpdateInfo(
+        currentVersion: '1.0.0',
+        latestVersion: 'v1.1.0',
+        updateAvailable: true,
+        releaseUrl: 'https://github.com/example/we-secure/releases/tag/v1.1.0',
+        checkedAtMs: 1700000000000,
+      );
+
+    final controller = WeSecureController(bridge: bridge);
+    addTearDown(() {
+      controller.dispose();
+      bridge.dispose();
+    });
+
+    await tester.pumpWidget(WeSecureApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Update available (v1.1.0)'), findsOneWidget);
+    expect(
+      find.text(
+        'Installed: 1.0.0. Download the latest signed APK from GitHub Releases.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('View Update'), findsOneWidget);
+
+    await tester.tap(find.text('View Update'));
+    await tester.pumpAndSettle();
+
+    expect(
+      bridge.lastOpenedReleaseUrl,
+      'https://github.com/example/we-secure/releases/tag/v1.1.0',
+    );
+  });
+
+  testWidgets('SettingsScreen displays App updates and Check for updates',
+      (WidgetTester tester) async {
+    final bridge = FakeWeSecureBridge()
+      ..firstRunAcknowledged = true
+      ..updateInfo = AppUpdateInfo(
+        currentVersion: '1.0.0',
+        latestVersion: 'v1.0.0',
+        updateAvailable: false,
+        checkedAtMs: 1700000000000,
+      );
+
+    final controller = WeSecureController(bridge: bridge);
+    addTearDown(() {
+      controller.dispose();
+      bridge.dispose();
+    });
+
+    await tester.pumpWidget(WeSecureApp(controller: controller));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Check for updates'), 200);
+    await tester.pumpAndSettle();
+    expect(find.text('App updates'), findsOneWidget);
+    expect(find.text('Current version: 1.0.0'), findsOneWidget);
+    expect(find.text('You are on the latest version'), findsOneWidget);
+    expect(find.text('Check for updates'), findsOneWidget);
+
+    await tester.tap(find.text('Check for updates'));
+    await tester.pumpAndSettle();
+
+    expect(bridge.lastCheckForUpdateForce, isTrue);
   });
 }

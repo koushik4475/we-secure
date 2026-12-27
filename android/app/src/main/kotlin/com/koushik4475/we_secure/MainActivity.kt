@@ -20,6 +20,7 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
 
     private lateinit var db: WeSecureDatabase
     private lateinit var scanner: DeviceAuditScanner
+    private lateinit var updateChecker: AppUpdateChecker
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scanExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -43,6 +44,7 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         super.configureFlutterEngine(flutterEngine)
         db = WeSecureDatabase(applicationContext)
         scanner = DeviceAuditScanner(applicationContext, db)
+        updateChecker = AppUpdateChecker(applicationContext)
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         WeSecureHostApi.setUp(messenger, this)
@@ -245,5 +247,26 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
     override fun deleteAllData(callback: (Result<Unit>) -> Unit) {
         db.deleteAllData()
         callback(Result.success(Unit))
+    }
+
+    override fun checkForUpdate(force: Boolean, callback: (Result<AppUpdateInfo>) -> Unit) {
+        scanExecutor.execute {
+            try {
+                val info = updateChecker.checkForUpdate(force)
+                mainHandler.post {
+                    callback(Result.success(info))
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    callback(Result.failure(e))
+                }
+            }
+        }
+    }
+
+    override fun openUpdateReleasePage(url: String, callback: (Result<Boolean>) -> Unit) {
+        mainHandler.post {
+            callback(Result.success(updateChecker.openUpdateReleasePage(url)))
+        }
     }
 }

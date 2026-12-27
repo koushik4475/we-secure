@@ -489,6 +489,55 @@ data class PermissionStatusSummary (
 
   override fun hashCode(): Int = toList().hashCode()
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class AppUpdateInfo (
+  val currentVersion: String,
+  val latestVersion: String? = null,
+  val updateAvailable: Boolean,
+  val releaseUrl: String? = null,
+  val downloadUrl: String? = null,
+  val sha256Url: String? = null,
+  val checkedAtMs: Long,
+  val error: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): AppUpdateInfo {
+      val currentVersion = pigeonVar_list[0] as String
+      val latestVersion = pigeonVar_list[1] as String?
+      val updateAvailable = pigeonVar_list[2] as Boolean
+      val releaseUrl = pigeonVar_list[3] as String?
+      val downloadUrl = pigeonVar_list[4] as String?
+      val sha256Url = pigeonVar_list[5] as String?
+      val checkedAtMs = pigeonVar_list[6] as Long
+      val error = pigeonVar_list[7] as String?
+      return AppUpdateInfo(currentVersion, latestVersion, updateAvailable, releaseUrl, downloadUrl, sha256Url, checkedAtMs, error)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      currentVersion,
+      latestVersion,
+      updateAvailable,
+      releaseUrl,
+      downloadUrl,
+      sha256Url,
+      checkedAtMs,
+      error,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is AppUpdateInfo) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return WeSecureApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
 private open class WeSecureApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -547,6 +596,11 @@ private open class WeSecureApiPigeonCodec : StandardMessageCodec() {
           PermissionStatusSummary.fromList(it)
         }
       }
+      140.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AppUpdateInfo.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -596,6 +650,10 @@ private open class WeSecureApiPigeonCodec : StandardMessageCodec() {
         stream.write(139)
         writeValue(stream, value.toList())
       }
+      is AppUpdateInfo -> {
+        stream.write(140)
+        writeValue(stream, value.toList())
+      }
       else -> super.writeValue(stream, value)
     }
   }
@@ -623,6 +681,8 @@ interface WeSecureHostApi {
   fun hasAcknowledgedFirstRun(callback: (Result<Boolean>) -> Unit)
   fun setFirstRunAcknowledged(callback: (Result<Unit>) -> Unit)
   fun deleteAllData(callback: (Result<Unit>) -> Unit)
+  fun checkForUpdate(force: Boolean, callback: (Result<AppUpdateInfo>) -> Unit)
+  fun openUpdateReleasePage(url: String, callback: (Result<Boolean>) -> Unit)
 
   companion object {
     /** The codec used by WeSecureHostApi. */
@@ -939,6 +999,46 @@ interface WeSecureHostApi {
                 reply.reply(WeSecureApiPigeonUtils.wrapError(error))
               } else {
                 reply.reply(WeSecureApiPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.checkForUpdate$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val forceArg = args[0] as Boolean
+            api.checkForUpdate(forceArg) { result: Result<AppUpdateInfo> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.openUpdateReleasePage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val urlArg = args[0] as String
+            api.openUpdateReleasePage(urlArg) { result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
               }
             }
           }

@@ -21,6 +21,7 @@ class HomeScreen extends StatelessWidget {
     final latestScan = controller.latestScan;
     final latestCompletedScan = controller.latestCompletedScan;
     final watchStatus = controller.watchStatus;
+    final updateInfo = controller.updateInfo;
 
     final openFindings = controller.findings
         .where((f) => f.status == FindingStatus.open)
@@ -42,6 +43,59 @@ class HomeScreen extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (updateInfo != null && updateInfo.updateAvailable) ...[
+            Card(
+              color: colorScheme.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.system_update_rounded,
+                          color: colorScheme.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Update available (${updateInfo.latestVersion ?? 'New release'})',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onPrimaryContainer,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Installed: ${updateInfo.currentVersion}. Download the latest signed APK from GitHub Releases.',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colorScheme.onPrimaryContainer,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton(
+                        onPressed: controller.openUpdateReleasePage,
+                        child: const Text('View Update'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),

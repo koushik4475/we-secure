@@ -202,6 +202,28 @@ class PermissionStatusSummary {
   bool allFilesAccessGranted;
 }
 
+class AppUpdateInfo {
+  AppUpdateInfo({
+    required this.currentVersion,
+    this.latestVersion,
+    required this.updateAvailable,
+    this.releaseUrl,
+    this.downloadUrl,
+    this.sha256Url,
+    required this.checkedAtMs,
+    this.error,
+  });
+
+  String currentVersion;
+  String? latestVersion;
+  bool updateAvailable;
+  String? releaseUrl;
+  String? downloadUrl;
+  String? sha256Url;
+  int checkedAtMs;
+  String? error;
+}
+
 @HostApi()
 abstract class WeSecureHostApi {
   @async
@@ -254,6 +276,12 @@ abstract class WeSecureHostApi {
 
   @async
   void deleteAllData();
+
+  @async
+  AppUpdateInfo checkForUpdate(bool force);
+
+  @async
+  bool openUpdateReleasePage(String url);
 }
 
 @EventChannelApi()

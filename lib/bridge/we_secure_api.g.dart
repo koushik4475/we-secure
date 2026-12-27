@@ -620,6 +620,82 @@ class PermissionStatusSummary {
 ;
 }
 
+class AppUpdateInfo {
+  AppUpdateInfo({
+    required this.currentVersion,
+    this.latestVersion,
+    required this.updateAvailable,
+    this.releaseUrl,
+    this.downloadUrl,
+    this.sha256Url,
+    required this.checkedAtMs,
+    this.error,
+  });
+
+  String currentVersion;
+
+  String? latestVersion;
+
+  bool updateAvailable;
+
+  String? releaseUrl;
+
+  String? downloadUrl;
+
+  String? sha256Url;
+
+  int checkedAtMs;
+
+  String? error;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      currentVersion,
+      latestVersion,
+      updateAvailable,
+      releaseUrl,
+      downloadUrl,
+      sha256Url,
+      checkedAtMs,
+      error,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static AppUpdateInfo decode(Object result) {
+    result as List<Object?>;
+    return AppUpdateInfo(
+      currentVersion: result[0]! as String,
+      latestVersion: result[1] as String?,
+      updateAvailable: result[2]! as bool,
+      releaseUrl: result[3] as String?,
+      downloadUrl: result[4] as String?,
+      sha256Url: result[5] as String?,
+      checkedAtMs: result[6]! as int,
+      error: result[7] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! AppUpdateInfo || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -661,6 +737,9 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is PermissionStatusSummary) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
+    }    else if (value is AppUpdateInfo) {
+      buffer.putUint8(140);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -695,6 +774,8 @@ class _PigeonCodec extends StandardMessageCodec {
         return WatchStatus.decode(readValue(buffer)!);
       case 139: 
         return PermissionStatusSummary.decode(readValue(buffer)!);
+      case 140: 
+        return AppUpdateInfo.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -1154,6 +1235,62 @@ class WeSecureHostApi {
       );
     } else {
       return;
+    }
+  }
+
+  Future<AppUpdateInfo> checkForUpdate(bool force) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.checkForUpdate$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[force]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as AppUpdateInfo?)!;
+    }
+  }
+
+  Future<bool> openUpdateReleasePage(String url) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.openUpdateReleasePage$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[url]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as bool?)!;
     }
   }
 }

@@ -24,6 +24,8 @@ abstract class WeSecureBridge {
   Future<bool> hasAcknowledgedFirstRun();
   Future<void> setFirstRunAcknowledged();
   Future<void> deleteAllData();
+  Future<AppUpdateInfo> checkForUpdate(bool force);
+  Future<bool> openUpdateReleasePage(String url);
   Stream<ScanProgressEvent> streamProgress();
 }
 
@@ -90,6 +92,14 @@ class PigeonWeSecureBridge implements WeSecureBridge {
   Future<void> deleteAllData() => _hostApi.deleteAllData();
 
   @override
+  Future<AppUpdateInfo> checkForUpdate(bool force) =>
+      _hostApi.checkForUpdate(force);
+
+  @override
+  Future<bool> openUpdateReleasePage(String url) =>
+      _hostApi.openUpdateReleasePage(url);
+
+  @override
   Stream<ScanProgressEvent> streamProgress() => api.streamProgress();
 }
 
@@ -109,6 +119,7 @@ class WeSecureController extends ChangeNotifier {
   bool _acknowledgedFirstRun = false;
   bool _isLoading = true;
   bool _isScanning = false;
+  bool _isCheckingForUpdate = false;
   bool _pendingSettingsRecheck = false;
   String? _errorMessage;
 
@@ -121,10 +132,12 @@ class WeSecureController extends ChangeNotifier {
   WatchStatus? _watchStatus;
   PermissionStatusSummary? _permissionStatus;
   ScanProgressEvent? _scanProgress;
+  AppUpdateInfo? _updateInfo;
 
   bool get acknowledgedFirstRun => _acknowledgedFirstRun;
   bool get isLoading => _isLoading;
   bool get isScanning => _isScanning;
+  bool get isCheckingForUpdate => _isCheckingForUpdate;
   String? get errorMessage => _errorMessage;
 
   ScanSummary? get latestScan => _latestScan;
@@ -136,6 +149,7 @@ class WeSecureController extends ChangeNotifier {
   WatchStatus? get watchStatus => _watchStatus;
   PermissionStatusSummary? get permissionStatus => _permissionStatus;
   ScanProgressEvent? get scanProgress => _scanProgress;
+  AppUpdateInfo? get updateInfo => _updateInfo;
 
   void clearError() {
     if (_errorMessage == null) return;
@@ -182,6 +196,37 @@ class WeSecureController extends ChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+
+    unawaited(checkForUpdate(force: false));
+  }
+
+  Future<void> checkForUpdate({bool force = false}) async {
+    if (_isCheckingForUpdate) return;
+    _isCheckingForUpdate = true;
+    notifyListeners();
+
+    try {
+      _updateInfo = await _bridge.checkForUpdate(force);
+    } catch (e) {
+      if (force) {
+        _errorMessage = 'Could not check for updates: $e';
+      }
+    } finally {
+      _isCheckingForUpdate = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> openUpdateReleasePage() async {
+    final url = _updateInfo?.releaseUrl ?? _updateInfo?.downloadUrl;
+    if (url == null || url.isEmpty) return false;
+    try {
+      return await _bridge.openUpdateReleasePage(url);
+    } catch (e) {
+      _errorMessage = 'Could not open release page: $e';
+      notifyListeners();
+      return false;
     }
   }
 
