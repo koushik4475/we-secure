@@ -1,32 +1,48 @@
 package com.koushik4475.we_secure
 
 import android.Manifest
+import android.app.Activity
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
-import androidx.core.content.ContextCompat
-import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.engine.FlutterEngine
-import android.app.Activity
-import android.content.Intent
 import android.provider.Settings
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.core.content.ContextCompat
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.Consumer
 
 class MainActivity : FlutterActivity(), WeSecureHostApi {
+
+    companion object {
+        private const val REQUEST_CODE_NOTIFICATIONS = 75
+        private const val DEFAULT_ACK_DURATION_HOURS = 24 * 7
+    }
 
     private val coordinator by lazy { AuditCoordinator.get(applicationContext) }
     private val db get() = coordinator.db
     private val scanner get() = coordinator.scanner
     private lateinit var updateChecker: AppUpdateChecker
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val readExecutor = Executors.newCachedThreadPool()
+    private val updateExecutor = Executors.newSingleThreadExecutor()
+    private val updateCancelFlag = AtomicBoolean(false)
+    private val updateInProgress = AtomicBoolean(false)
     private var receiver: ((ScanProgressEvent) -> Unit)? = null
+    @Volatile private var updateReceiver: ((UpdateInstallProgress) -> Unit)? = null
+    @Volatile private var lastUpdateProgress: UpdateInstallProgress? = null
+    @Volatile private var pendingTerminalUpdateProgress: UpdateInstallProgress? = null
+    private var pendingWatchCallback: ((Result<WatchStatus>) -> Unit)? = null
     private var capture: Activity.ScreenCaptureCallback? = null
     private var recording: Consumer<Int>? = null
 
@@ -34,6 +50,59 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         coordinator.queue.execute {
             val outcome = runCatching(task)
             mainHandler.post { if (!isDestroyed) callback(outcome) }
+        }
+    }
+
+    private fun <T> readBackground(callback: (Result<T>) -> Unit, task: () -> T) {
+        readExecutor.execute {
+            val outcome = runCatching(task)
+            mainHandler.post { if (!isDestroyed) callback(outcome) }
+        }
+    }
+
+    private fun applyScreenShield(enabled: Boolean) {
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            runCatching { window.setHideOverlayWindows(enabled) }
+        }
+    }
+
+    private fun verifyAppIdentity(app: AuditedApp): Boolean {
+        val pkg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(
+                app.packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        }
+        return pkg.firstInstallTime == app.firstInstalledAtMs &&
+            pkg.longVersionCode == app.versionCode &&
+            scanner.computeCertificateHash(pkg) == app.certificateHash
+    }
+
+    private fun dispatchUpdateProgress(event: UpdateInstallProgress) {
+        mainHandler.post {
+            if (event.done) {
+                lastUpdateProgress = null
+                val currentReceiver = updateReceiver
+                if (!isDestroyed && currentReceiver != null) {
+                    pendingTerminalUpdateProgress = null
+                    currentReceiver.invoke(event)
+                } else {
+                    pendingTerminalUpdateProgress = event
+                }
+            } else {
+                lastUpdateProgress = event
+                if (!isDestroyed) {
+                    updateReceiver?.invoke(event)
+                }
+            }
         }
     }
 
@@ -49,15 +118,34 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         }
     }
 
+    private val updateProgressStreamHandler = object : StreamUpdateProgressStreamHandler() {
+        override fun onListen(p0: Any?, sink: PigeonEventSink<UpdateInstallProgress>) {
+            val emit: (UpdateInstallProgress) -> Unit = { sink.success(it) }
+            updateReceiver = emit
+            val active = lastUpdateProgress
+            val terminal = pendingTerminalUpdateProgress
+            if (active != null) {
+                emit(active)
+            } else if (terminal != null) {
+                pendingTerminalUpdateProgress = null
+                emit(terminal)
+            }
+        }
+
+        override fun onCancel(p0: Any?) {
+            updateReceiver = null
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        if (Build.VERSION.SDK_INT >= 31) runCatching { window.setHideOverlayWindows(true) }
-        updateChecker = AppUpdateChecker(applicationContext)
+        applyScreenShield(runCatching { db.isScreenShieldEnabled() }.getOrDefault(false))
+        updateChecker = AppUpdateChecker(applicationContext, db)
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         WeSecureHostApi.setUp(messenger, this)
         StreamProgressStreamHandler.register(messenger, progressStreamHandler)
+        StreamUpdateProgressStreamHandler.register(messenger, updateProgressStreamHandler)
     }
 
     private fun detach() {
@@ -69,7 +157,7 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         super.onStart()
         if (Build.VERSION.SDK_INT >= 34) {
             val cb = Activity.ScreenCaptureCallback {
-                Toast.makeText(this, "Android reported a screenshot of We-Secure", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Screenshot attempt detected on We-Secure", Toast.LENGTH_LONG).show()
             }
             runCatching { registerScreenCaptureCallback(mainExecutor, cb); capture = cb }
         }
@@ -97,7 +185,30 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
 
     override fun onDestroy() {
         detach()
+        updateReceiver = null
+        pendingWatchCallback?.invoke(Result.failure(IllegalStateException("Activity destroyed")))
+        pendingWatchCallback = null
+        readExecutor.shutdown()
+        updateExecutor.shutdown()
         super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_CODE_NOTIFICATIONS) {
+            val cb = pendingWatchCallback
+            pendingWatchCallback = null
+            if (cb != null) {
+                background(cb) {
+                    coordinator.configure(true)
+                    coordinator.status()
+                }
+            }
+        }
     }
 
     override fun startScan(type: ScanType, callback: (Result<String>) -> Unit) {
@@ -110,32 +221,39 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
     }
 
     override fun getLatestScan(callback: (Result<ScanSummary?>) -> Unit) =
-        background(callback) { db.getLatestScan() }
+        readBackground(callback) { db.getLatestScan() }
 
     override fun getLatestCompletedScan(callback: (Result<ScanSummary?>) -> Unit) =
-        background(callback) { db.getLatestCompletedScan() }
+        readBackground(callback) { db.getLatestCompletedScan() }
 
     override fun getScanHistory(callback: (Result<List<ScanSummary>>) -> Unit) =
-        background(callback) { db.getScanHistory() }
+        readBackground(callback) { db.getScanHistory() }
 
     override fun getFindings(scanId: String?, callback: (Result<List<FindingItem>>) -> Unit) =
-        background(callback) { db.getFindings(scanId) }
+        readBackground(callback) { db.getFindings(scanId) }
 
     override fun getApps(callback: (Result<List<AuditedApp>>) -> Unit) =
-        background(callback) { db.getApps() }
+        readBackground(callback) { db.getApps() }
 
     override fun getTrustedApps(callback: (Result<List<TrustedApp>>) -> Unit) =
-        background(callback) { db.getTrustedApps() }
+        readBackground(callback) { db.getTrustedApps() }
 
     override fun acknowledgeFinding(findingId: String, callback: (Result<Unit>) -> Unit) =
         background(callback) {
-            db.acknowledge(findingId) { app ->
-                @Suppress("DEPRECATION")
-                val pkg = packageManager.getPackageInfo(app.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-                pkg.firstInstallTime == app.firstInstalledAtMs && pkg.longVersionCode == app.versionCode &&
-                    scanner.computeCertificateHash(pkg) == app.certificateHash
-            }
+            db.acknowledge(findingId, DEFAULT_ACK_DURATION_HOURS, ::verifyAppIdentity)
         }
+
+    override fun acknowledgeFindingForHours(
+        findingId: String,
+        durationHours: Long,
+        callback: (Result<Unit>) -> Unit
+    ) = background(callback) {
+        require(durationHours in 1L..Int.MAX_VALUE.toLong()) { "Duration must be positive" }
+        db.acknowledge(findingId, durationHours.toInt(), ::verifyAppIdentity)
+    }
+
+    override fun unacknowledgeFinding(findingId: String, callback: (Result<Unit>) -> Unit) =
+        background(callback) { db.unacknowledgeFinding(findingId) }
 
     override fun trustApp(packageName: String, callback: (Result<Unit>) -> Unit) {
         callback(Result.failure(IllegalStateException("Select an individual finding")))
@@ -152,17 +270,33 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         callback(runCatching { scanner.openFix(findingId) })
     }
 
+    override fun recheckFinding(findingId: String, callback: (Result<RecheckResult>) -> Unit) =
+        readBackground(callback) { scanner.recheckFinding(findingId) }
+
     override fun getWatchStatus(callback: (Result<WatchStatus>) -> Unit) =
-        background(callback) { coordinator.status() }
+        readBackground(callback) { coordinator.status() }
 
     override fun setWatch(enabled: Boolean, callback: (Result<WatchStatus>) -> Unit) {
-        if (!enabled) coordinator.suspendWatch()
-        if (enabled && Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 75)
+        if (!enabled) {
+            pendingWatchCallback?.invoke(Result.failure(IllegalStateException("Cancelled")))
+            pendingWatchCallback = null
+            coordinator.suspendWatch()
+            background(callback) {
+                coordinator.configure(false)
+                coordinator.status()
+            }
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingWatchCallback?.invoke(Result.failure(IllegalStateException("Superseded by a newer request")))
+            pendingWatchCallback = callback
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_CODE_NOTIFICATIONS)
+            return
         }
         background(callback) {
-            coordinator.configure(enabled)
+            coordinator.configure(true)
             coordinator.status()
         }
     }
@@ -217,25 +351,111 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
     }
 
     override fun hasAcknowledgedFirstRun(callback: (Result<Boolean>) -> Unit) {
-        background(callback) { db.hasAcknowledgedFirstRun() }
+        readBackground(callback) { db.hasAcknowledgedFirstRun() }
     }
 
     override fun setFirstRunAcknowledged(callback: (Result<Unit>) -> Unit) {
         background(callback) { db.setFirstRunAcknowledged() }
     }
 
+    override fun getScreenShieldEnabled(callback: (Result<Boolean>) -> Unit) =
+        readBackground(callback) { db.isScreenShieldEnabled() }
+
+    override fun setScreenShieldEnabled(enabled: Boolean, callback: (Result<Unit>) -> Unit) {
+        coordinator.queue.execute {
+            val outcome = runCatching { db.setScreenShieldEnabled(enabled) }
+            mainHandler.post {
+                if (!isDestroyed) {
+                    if (outcome.isSuccess) {
+                        applyScreenShield(enabled)
+                    }
+                    callback(outcome)
+                }
+            }
+        }
+    }
+
+    override fun getDiscreetNotificationsEnabled(callback: (Result<Boolean>) -> Unit) =
+        readBackground(callback) { db.isDiscreetNotificationsEnabled() }
+
+    override fun setDiscreetNotificationsEnabled(enabled: Boolean, callback: (Result<Unit>) -> Unit) =
+        background(callback) { db.setDiscreetNotificationsEnabled(enabled) }
+
+    override fun getDataRetentionDays(callback: (Result<Long>) -> Unit) =
+        readBackground(callback) { db.getDataRetentionDays().toLong() }
+
+    override fun setDataRetentionDays(days: Long, callback: (Result<Unit>) -> Unit) =
+        background(callback) {
+            require(days in 1L..Int.MAX_VALUE.toLong()) { "Data retention days must be positive" }
+            db.setDataRetentionDays(days.toInt())
+        }
+
     override fun deleteAllData(callback: (Result<Unit>) -> Unit) {
         coordinator.beginReset()
-        background(callback) { coordinator.reset() }
+        background(callback) {
+            coordinator.reset()
+            updateChecker.clearCache()
+        }
     }
 
     override fun checkForUpdate(force: Boolean, callback: (Result<AppUpdateInfo>) -> Unit) {
-        background(callback) { updateChecker.checkForUpdate(force) }
+        readBackground(callback) { updateChecker.checkForUpdate(force) }
     }
 
     override fun openUpdateReleasePage(url: String, callback: (Result<Boolean>) -> Unit) {
         mainHandler.post {
             callback(Result.success(updateChecker.openUpdateReleasePage(url)))
         }
+    }
+
+    override fun startOneTapUpdate(
+        downloadUrl: String,
+        sha256Url: String,
+        latestTag: String,
+        callback: (Result<Unit>) -> Unit
+    ) {
+        if (!updateInProgress.compareAndSet(false, true)) {
+            callback(Result.failure(IllegalStateException("An update download is already in progress.")))
+            return
+        }
+        updateCancelFlag.set(false)
+        lastUpdateProgress = null
+        pendingTerminalUpdateProgress = null
+        updateExecutor.execute {
+            try {
+                updateChecker.downloadVerifyAndInstall(
+                    downloadUrl = downloadUrl,
+                    sha256Url = sha256Url,
+                    latestTag = latestTag,
+                    cancelFlag = updateCancelFlag,
+                    onProgress = ::dispatchUpdateProgress
+                )
+            } finally {
+                updateInProgress.set(false)
+            }
+        }
+        callback(Result.success(Unit))
+    }
+
+    override fun cancelOneTapUpdate(callback: (Result<Unit>) -> Unit) {
+        updateCancelFlag.set(true)
+        callback(Result.success(Unit))
+    }
+
+    override fun canRequestPackageInstalls(callback: (Result<Boolean>) -> Unit) {
+        callback(runCatching { packageManager.canRequestPackageInstalls() })
+    }
+
+    override fun openInstallUnknownAppsSettings(callback: (Result<Unit>) -> Unit) {
+        callback(
+            runCatching {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            }
+        )
     }
 }

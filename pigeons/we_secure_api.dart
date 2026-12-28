@@ -68,6 +68,8 @@ class ScanProgressEvent {
     required this.currentLabel,
     required this.done,
     this.error,
+    this.processedCount = 0,
+    this.totalCount = 0,
   });
 
   String scanId;
@@ -76,6 +78,8 @@ class ScanProgressEvent {
   String currentLabel;
   bool done;
   String? error;
+  int processedCount;
+  int totalCount;
 }
 
 class FindingItem {
@@ -93,6 +97,8 @@ class FindingItem {
     required this.hasFixAction,
     required this.canTrust,
     required this.status,
+    this.observedAtMs,
+    this.manualFixSteps,
   });
 
   String id;
@@ -108,6 +114,8 @@ class FindingItem {
   bool hasFixAction;
   bool canTrust;
   FindingStatus status;
+  int? observedAtMs;
+  String? manualFixSteps;
 }
 
 class AuditedApp {
@@ -136,6 +144,7 @@ class AuditedApp {
     required this.updatedAtMs,
     this.evidence,
     this.firstInstalledAtMs,
+    this.signerHashes,
   });
 
   String packageName;
@@ -162,6 +171,7 @@ class AuditedApp {
   int updatedAtMs;
   Map<String, String>? evidence;
   int? firstInstalledAtMs;
+  List<String>? signerHashes;
 }
 
 class TrustedApp {
@@ -185,9 +195,9 @@ class WatchStatus {
     required this.enabled,
     required this.supportedInBuild,
     required this.statusText,
-    this.scheduled,
-    this.running,
-    this.canNotify,
+    required this.scheduled,
+    required this.running,
+    required this.canNotify,
     this.lastSuccessMs,
     this.lastError,
   });
@@ -195,9 +205,9 @@ class WatchStatus {
   bool enabled;
   bool supportedInBuild;
   String statusText;
-  bool? scheduled;
-  bool? running;
-  bool? canNotify;
+  bool scheduled;
+  bool running;
+  bool canNotify;
   int? lastSuccessMs;
   String? lastError;
 }
@@ -238,6 +248,39 @@ class AppUpdateInfo {
   String? error;
 }
 
+class UpdateInstallProgress {
+  UpdateInstallProgress({
+    required this.stage,
+    required this.progress,
+    required this.message,
+    required this.done,
+    this.needsInstallPermission = false,
+    this.error,
+  });
+
+  String stage;
+  double progress;
+  String message;
+  bool done;
+  bool needsInstallPermission;
+  String? error;
+}
+
+class RecheckResult {
+  RecheckResult({
+    required this.findingId,
+    required this.state,
+    required this.message,
+    this.updatedFinding,
+  });
+
+  String findingId;
+  /// One of: 'resolved', 'still_enabled', 'unable_to_verify', 'app_removed'
+  String state;
+  String message;
+  FindingItem? updatedFinding;
+}
+
 @HostApi()
 abstract class WeSecureHostApi {
   @async
@@ -268,7 +311,10 @@ abstract class WeSecureHostApi {
   void acknowledgeFinding(String findingId);
 
   @async
-  void openPrivacySettings();
+  void acknowledgeFindingForHours(String findingId, int durationHours);
+
+  @async
+  void unacknowledgeFinding(String findingId);
 
   @async
   void trustApp(String packageName);
@@ -277,7 +323,13 @@ abstract class WeSecureHostApi {
   void untrustApp(String packageName);
 
   @async
+  void openPrivacySettings();
+
+  @async
   bool openFix(String findingId);
+
+  @async
+  RecheckResult recheckFinding(String findingId);
 
   @async
   WatchStatus getWatchStatus();
@@ -295,6 +347,24 @@ abstract class WeSecureHostApi {
   void setFirstRunAcknowledged();
 
   @async
+  bool getScreenShieldEnabled();
+
+  @async
+  void setScreenShieldEnabled(bool enabled);
+
+  @async
+  bool getDiscreetNotificationsEnabled();
+
+  @async
+  void setDiscreetNotificationsEnabled(bool enabled);
+
+  @async
+  int getDataRetentionDays();
+
+  @async
+  void setDataRetentionDays(int days);
+
+  @async
   void deleteAllData();
 
   @async
@@ -302,9 +372,22 @@ abstract class WeSecureHostApi {
 
   @async
   bool openUpdateReleasePage(String url);
+
+  @async
+  void startOneTapUpdate(String downloadUrl, String sha256Url, String latestTag);
+
+  @async
+  void cancelOneTapUpdate();
+
+  @async
+  bool canRequestPackageInstalls();
+
+  @async
+  void openInstallUnknownAppsSettings();
 }
 
 @EventChannelApi()
 abstract class WeSecureScanEvents {
   ScanProgressEvent streamProgress();
+  UpdateInstallProgress streamUpdateProgress();
 }

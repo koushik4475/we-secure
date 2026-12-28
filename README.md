@@ -8,8 +8,11 @@ Offline-first Android device audit and spyware-risk inspection app built with **
 
 ## Latest Release
 
-- **Latest Version:** `v1.0.0+5` (GitHub Releases)
-- **Download Latest APK:** [Download from Latest Release](https://github.com/koushik4475/we-secure/releases/latest)
+- **App Version (`pubspec.yaml`):** `1.0.0+6`
+- **Latest Published Release:** [GitHub Releases (`/releases/latest`)](https://github.com/koushik4475/we-secure/releases/latest)
+- **v1.0.0+5 Archive:**
+  - [app-release.apk](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B5/app-release.apk)
+  - [app-release.apk.sha256](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B5/app-release.apk.sha256)
 - **v1.0.0+4 Archive:**
   - [app-release.apk](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B4/app-release.apk)
   - [app-release.apk.sha256](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B4/app-release.apk.sha256)
@@ -22,8 +25,8 @@ Offline-first Android device audit and spyware-risk inspection app built with **
 sha256sum -c app-release.apk.sha256
 ```
 
-### In-App Update Notifications
-The app checks `https://api.github.com/repos/koushik4475/we-secure/releases/latest` over HTTPS. It shows a newer release link only when the stable release tag and both expected assets match. This link check does not verify downloaded APK bytes or the publisher's signing certificate; verify the APK and checksum before installing.
+### In-App Updates & One-Tap Update & Install
+The app checks `https://api.github.com/repos/koushik4475/we-secure/releases/latest` over HTTPS and surfaces a newer release only when the stable release tag and both expected release assets (`app-release.apk` and `app-release.apk.sha256`) match. **One-Tap Update & Install** downloads both assets, verifies the downloaded APK's **SHA-256** digest against `app-release.apk.sha256`, and verifies the downloaded APK's **signing certificate** matches the installed We-Secure build before handing the APK off to Android's package installer via `REQUEST_INSTALL_PACKAGES` (you must allow "Install unknown apps" for We-Secure and confirm the system install prompt). Manual download from GitHub Releases and `sha256sum -c app-release.apk.sha256` verification remain available.
 
 ### Production release gate
 
@@ -36,7 +39,8 @@ Configure the GitHub `production` environment with required reviewers and restri
 ## Working tree features
 
 - **Quick Scan** checks visible user apps and enabled special services. **Extended Audit** includes visible system apps. Neither inspects file contents or identifies malware.
-- **Privacy** distinguishes reported grants, denials, special access and unavailable states. Users can review recent activity in Android privacy settings. Screen protections cover We-Secure only.
+- **Privacy** distinguishes reported grants, denials, special access and unavailable states. Users can review recent activity in Android privacy settings.
+- **Screen Shield** toggles Android `FLAG_SECURE` in **Settings** to block screenshots and screen capture of We-Secure screens (covering We-Secure only). Keep **Screen Shield** turned **off** when using **Screen Bridge** or screen mirroring, as `FLAG_SECURE` hides or blacks out the app window on mirrored displays.
 - **Alerts** includes changes between comparable snapshots. Acknowledgement applies to one finding for up to seven days. Installation, signer, version and evidence changes invalidate it.
 - **Guardian** is optional after a baseline. Android schedules a battery-aware check roughly every six hours. Doze, force-stop and OS policy can delay it. Notification denial leaves manual review available. The separate Settings history retains prior audit findings.
 - **Local data** lives in app-private SQLite. Backups and device transfer are excluded. Old audits are pruned on successful scans after 30 days. Delete all data stops Guardian and clears the audit database. The database is not independently encrypted.

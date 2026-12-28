@@ -48,6 +48,11 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
   Widget build(BuildContext context) {
     final scan = widget.controller.latestCompletedScan;
     final apps = widget.controller.apps;
+    final changedPackages = widget.controller.findings
+        .where((f) => f.ruleId == 'AL-3' || f.ruleId.contains('AL3'))
+        .map((f) => f.packageName)
+        .whereType<String>()
+        .toSet();
     final rows = <(String, AuditedApp, String, String)>[];
     if (scan != null) {
       for (final group in _groups.entries) {
@@ -55,7 +60,9 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
           for (final capability in group.value) {
             final value = app.evidence?[capability];
             if (value == null) continue;
-            if (_filter != 'All' &&
+            if (_filter == 'Changed') {
+              if (!changedPackages.contains(app.packageName)) continue;
+            } else if (_filter != 'All' &&
                 value.toLowerCase() != _filter.toLowerCase()) {
               continue;
             }
@@ -64,9 +71,10 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
         }
       }
     }
-    return RefreshIndicator(
-      onRefresh: widget.controller.loadAll,
-      child: ListView.builder(
+    return SafeArea(
+      child: RefreshIndicator(
+        onRefresh: widget.controller.loadAll,
+        child: ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: rows.length + 2,
         itemBuilder: (context, index) {
@@ -127,12 +135,17 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
                           'Unknown',
                           'Enabled',
                           'Disabled',
+                          'Changed',
                         ]
                         .map(
-                          (filter) => FilterChip(
-                            label: Text(filter),
-                            selected: _filter == filter,
-                            onSelected: (_) => setState(() => _filter = filter),
+                          (filter) => Semantics(
+                            toggled: _filter == filter,
+                            child: FilterChip(
+                              label: Text(filter),
+                              selected: _filter == filter,
+                              onSelected: (_) =>
+                                  setState(() => _filter = filter),
+                            ),
                           ),
                         )
                         .toList(),
@@ -149,6 +162,7 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
             ],
           );
         },
+      ),
       ),
     );
   }

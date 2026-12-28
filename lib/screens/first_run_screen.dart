@@ -72,26 +72,36 @@ class FirstRunScreen extends StatelessWidget {
                             color: colorScheme.primary,
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            'What We-Secure checks',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
+                          Expanded(
+                            child: Text(
+                              'What We-Secure checks',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
                       const _BulletLine(
-                        text: 'Installed apps and their install source (store vs. sideloaded/unknown source).',
+                        text:
+                            'Installed apps and their install source (store vs. sideloaded/unknown source).',
                       ),
                       const _BulletLine(
-                        text: 'Special accesses such as Accessibility, Notification access, Device Admin, Screen Overlay, and All-Files access.',
+                        text:
+                            'Special accesses such as Accessibility, Notification access, Device Admin, Screen Overlay, and All-Files access.',
                       ),
                       const _BulletLine(
-                        text: 'Sensitive permissions including Camera, Microphone, Location, Media/Files, and SMS.',
+                        text:
+                            'Sensitive permissions including Camera, Microphone, Location, Media/Files, and SMS.',
                       ),
                       const _BulletLine(
-                        text: 'Device security settings, checked locally on your phone.',
+                        text:
+                            'Device security settings, checked locally and stored in an on-device SQLite database.',
+                      ),
+                      const _BulletLine(
+                        text:
+                            'Optional app update checks against GitHub Releases (never uploading scan results or personal files).',
                       ),
                     ],
                   ),
@@ -112,23 +122,28 @@ class FirstRunScreen extends StatelessWidget {
                             color: colorScheme.error,
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            'What We-Secure cannot do',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
+                          Expanded(
+                            child: Text(
+                              'What We-Secure cannot do',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 12),
                       const _BulletLine(
-                        text: 'We-Secure cannot block attacks or exploits, and it cannot catch all spyware (such as hidden system-level or unknown threats).',
+                        text:
+                            'We-Secure cannot block attacks or exploits, and it cannot catch all spyware (such as hidden system-level or unknown threats).',
                       ),
                       const _BulletLine(
-                        text: 'Malware hash scanning and live sensor watching are not included in this build yet.',
+                        text:
+                            'Malware hash scanning and live sensor watching are not included in this build yet.',
                       ),
                       const _BulletLine(
-                        text: 'If a check cannot run due to missing access, it will be shown as "Not checked" rather than passed.',
+                        text:
+                            'If a check cannot run due to missing access, it will be shown as "Not checked" rather than passed.',
                       ),
                     ],
                   ),
@@ -136,7 +151,7 @@ class FirstRunScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
               Text(
-                'A Quick Scan runs entirely on your device and needs no special permissions.',
+                'A Quick Scan runs entirely on your device and needs no special permissions. Audit data stays in local SQLite storage until it expires or you delete it.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),

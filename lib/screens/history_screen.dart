@@ -5,9 +5,14 @@ import '../state/we_secure_controller.dart';
 import '../theme/app_theme.dart';
 
 class HistoryScreen extends StatelessWidget {
-  const HistoryScreen({super.key, required this.controller});
+  const HistoryScreen({
+    super.key,
+    required this.controller,
+    this.onQuickLeave,
+  });
 
   final WeSecureController controller;
+  final VoidCallback? onQuickLeave;
 
   @override
   Widget build(BuildContext context) {

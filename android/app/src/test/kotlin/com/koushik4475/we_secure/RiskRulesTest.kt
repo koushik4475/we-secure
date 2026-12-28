@@ -200,7 +200,9 @@ class RiskRulesTest {
         )
         val result = RiskRules.evaluateApp("scan1", app)
 
-        assertTrue(result.findings.isEmpty())
+        assertTrue(result.findings.isNotEmpty())
+        assertTrue(result.findings.all { it.confidence == Confidence.POSSIBLE })
+        assertTrue(result.findings.none { it.severity == Severity.HIGH || it.severity == Severity.CRITICAL })
     }
 
     @Test

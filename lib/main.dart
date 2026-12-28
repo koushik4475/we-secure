@@ -48,6 +48,7 @@ class _WeSecureAppState extends State<WeSecureApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      restorationScopeId: 'we_secure',
       title: 'We-Secure',
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
@@ -85,8 +86,27 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
-  int _selectedIndex = 0;
+class _MainShellState extends State<MainShell> with RestorationMixin {
+  final RestorableInt _selectedIndex = RestorableInt(0);
+
+  @override
+  String get restorationId => 'main_shell';
+
+  @override
+  void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
+    registerForRestoration(_selectedIndex, 'selected_tab');
+  }
+
+  @override
+  void dispose() {
+    _selectedIndex.dispose();
+    super.dispose();
+  }
+
+  void _quickLeave() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    setState(() => _selectedIndex.value = 0);
+  }
 
   static const _titles = [
     'We-Secure',
@@ -104,7 +124,16 @@ class _MainShellState extends State<MainShell> {
         onOpenResults: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => Scaffold(
-              appBar: AppBar(title: const Text('Results')),
+              appBar: AppBar(
+                title: const Text('Results'),
+                actions: [
+                  IconButton(
+                    onPressed: _quickLeave,
+                    tooltip: 'Quick Leave',
+                    icon: const Icon(Icons.exit_to_app_rounded),
+                  ),
+                ],
+              ),
               body: ResultsScreen(controller: widget.controller),
             ),
           ),
@@ -113,11 +142,27 @@ class _MainShellState extends State<MainShell> {
       PrivacyScreen(controller: widget.controller),
       AppsScreen(controller: widget.controller),
       AlertsScreen(controller: widget.controller),
-      SettingsScreen(controller: widget.controller),
+      SettingsScreen(
+        controller: widget.controller,
+        onQuickLeave: _quickLeave,
+      ),
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(_titles[_selectedIndex])),
+      appBar: AppBar(
+        title: Text(_titles[_selectedIndex.value]),
+        actions: [
+          Semantics(
+            button: true,
+            label: 'Quick Leave',
+            child: IconButton(
+              onPressed: _quickLeave,
+              tooltip: 'Quick Leave',
+              icon: const Icon(Icons.exit_to_app_rounded),
+            ),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           if (widget.controller.errorMessage != null)
@@ -130,13 +175,13 @@ class _MainShellState extends State<MainShell> {
                 ),
               ],
             ),
-          Expanded(child: pages[_selectedIndex]),
+          Expanded(child: pages[_selectedIndex.value]),
         ],
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: _selectedIndex.value,
         onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
+          setState(() => _selectedIndex.value = index);
         },
         destinations: const [
           NavigationDestination(

@@ -14,7 +14,7 @@ class WeSecureDatabase(context: Context) :
 
     companion object {
         const val DB_NAME = "we_secure.db"
-        const val DB_VERSION = 3
+        const val DB_VERSION = 4
 
         private const val TABLE_SCAN = "scan"
         private const val TABLE_APP = "app"
@@ -26,12 +26,35 @@ class WeSecureDatabase(context: Context) :
         private const val META_FIRST_RUN_ACK = "first_run_acknowledged"
         private const val META_LAST_SCAN_TIME_MS = "last_scan_time_ms"
         private const val META_WATCH_ENABLED = "watch_enabled"
+        private const val META_SCREEN_SHIELD_ENABLED = "screen_shield_enabled"
+        private const val META_DISCREET_NOTIFICATIONS_ENABLED = "discreet_notifications_enabled"
+        private const val META_DATA_RETENTION_DAYS = "data_retention_days"
+        private const val META_CACHED_UPDATE_INFO = "cached_update_info"
+    }
+
+    private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean {
+        db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+            val nameIdx = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) {
+                if (nameIdx >= 0 && cursor.getString(nameIdx) == column) return true
+            }
+        }
+        return false
+    }
+
+    private fun ensureColumn(db: SQLiteDatabase, table: String, column: String, definition: String) {
+        if (!hasColumn(db, table, column)) {
+            db.execSQL("ALTER TABLE $table ADD COLUMN $column $definition")
+        }
     }
 
     private fun createEvidenceTables(db: SQLiteDatabase) {
-        db.execSQL("ALTER TABLE app ADD COLUMN evidence_json TEXT")
-        db.execSQL("ALTER TABLE app ADD COLUMN installed_at INTEGER")
-        db.execSQL("CREATE TABLE acknowledgements (pkg TEXT, rule TEXT, fingerprint TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(pkg,rule))")
+        ensureColumn(db, TABLE_APP, "evidence_json", "TEXT")
+        ensureColumn(db, TABLE_APP, "installed_at", "INTEGER")
+        ensureColumn(db, TABLE_APP, "signer_hashes_json", "TEXT")
+        ensureColumn(db, TABLE_FINDING, "observed_at_ms", "INTEGER")
+        ensureColumn(db, TABLE_FINDING, "manual_fix_steps", "TEXT")
+        db.execSQL("CREATE TABLE IF NOT EXISTS acknowledgements (pkg TEXT, rule TEXT, fingerprint TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(pkg,rule))")
     }
 
     @Synchronized
@@ -42,13 +65,54 @@ class WeSecureDatabase(context: Context) :
 
     @Synchronized
     fun acknowledge(id: String, verify: (AuditedApp) -> Boolean) {
+        acknowledge(id, 168, verify)
+    }
+
+    @Synchronized
+    fun acknowledge(id: String, durationHours: Int, verify: (AuditedApp) -> Boolean) {
         val finding = requireNotNull(getFindingById(id))
         require(finding.scanId == getLatestCompletedScan()?.id && finding.canTrust)
         val app = requireNotNull(getApp(requireNotNull(finding.packageName)))
         val key = requireNotNull(Acknowledgement.key(app, finding))
         require(verify(app)) { "Identity changed. Scan again." }
+        val expiresAt = if (durationHours <= 0) {
+            Long.MAX_VALUE
+        } else {
+            System.currentTimeMillis() + durationHours.toLong() * 3_600_000L
+        }
         writableDatabase.execSQL("INSERT OR REPLACE INTO acknowledgements VALUES(?,?,?,?)",
-            arrayOf<Any>(app.packageName, finding.ruleId, key, System.currentTimeMillis() + 7 * 86400000L))
+            arrayOf<Any>(app.packageName, finding.ruleId, key, expiresAt))
+    }
+
+    @Synchronized
+    fun unacknowledgeFinding(findingId: String) {
+        val finding = getFindingById(findingId) ?: return
+        val pkg = finding.packageName ?: return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("acknowledgements", "pkg = ? AND rule = ?", arrayOf(pkg, finding.ruleId))
+            db.delete(TABLE_TRUSTED, "package_name = ?", arrayOf(pkg))
+            val appValues = ContentValues().apply { put("is_trusted", 0) }
+            db.update(TABLE_APP, appValues, "package_name = ?", arrayOf(pkg))
+            val findingValues = ContentValues().apply { put("status", FindingStatus.OPEN.raw) }
+            db.update(
+                TABLE_FINDING,
+                findingValues,
+                "id = ? AND status = ?",
+                arrayOf(findingId, FindingStatus.TRUSTED.raw.toString())
+            )
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        logEvent("FINDING_UNACKNOWLEDGED", pkg, finding.ruleId)
+    }
+
+    @Synchronized
+    fun markFindingResolved(findingId: String) {
+        val values = ContentValues().apply { put("status", FindingStatus.RESOLVED.raw) }
+        writableDatabase.update(TABLE_FINDING, values, "id = ?", arrayOf(findingId))
     }
 
     private fun visibleFindings(rows: List<FindingItem>): List<FindingItem> {
@@ -58,10 +122,12 @@ class WeSecureDatabase(context: Context) :
             while (it.moveToNext()) keys[it.getString(0) to it.getString(1)] = it.getString(2)
         }
         if (keys.isEmpty()) return rows
+        val appsByPkg = getAppsMap()
         return rows.map { row ->
+            if (row.status != FindingStatus.OPEN) return@map row
             val pkg = row.packageName ?: return@map row
             val key = keys[pkg to row.ruleId] ?: return@map row
-            val app = getApp(pkg) ?: return@map row
+            val app = appsByPkg[pkg] ?: return@map row
             if (Acknowledgement.key(app, row) == key) row.copy(status = FindingStatus.TRUSTED) else row
         }
     }
@@ -70,7 +136,7 @@ class WeSecureDatabase(context: Context) :
     fun commitScan(summary: ScanSummary, apps: List<AuditedApp>, findings: List<FindingItem>, invalidated: Set<String>) {
         val db = writableDatabase
         val now = requireNotNull(summary.finishedAtMs)
-        val cutoff = now - 30 * 86400000L
+        val cutoff = now - getDataRetentionDays().toLong() * 86400000L
         db.beginTransaction()
         try {
             val previous = getAppsMap()
@@ -216,9 +282,9 @@ class WeSecureDatabase(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_background_location INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_media_access INTEGER NOT NULL DEFAULT 0")
-            db.execSQL("ALTER TABLE $TABLE_APP ADD COLUMN has_sms_access INTEGER NOT NULL DEFAULT 0")
+            ensureColumn(db, TABLE_APP, "has_background_location", "INTEGER NOT NULL DEFAULT 0")
+            ensureColumn(db, TABLE_APP, "has_media_access", "INTEGER NOT NULL DEFAULT 0")
+            ensureColumn(db, TABLE_APP, "has_sms_access", "INTEGER NOT NULL DEFAULT 0")
         }
         if (oldVersion < 3) {
             createEvidenceTables(db)
@@ -227,6 +293,13 @@ class WeSecureDatabase(context: Context) :
             db.delete(TABLE_TRUSTED, null, null)
             db.delete(TABLE_META, "key IN (?,?)", arrayOf(META_WATCH_ENABLED, META_LAST_SCAN_TIME_MS))
             db.execSQL("UPDATE scan SET status='legacy' WHERE status='completed'")
+            db.execSQL("UPDATE $TABLE_FINDING SET status=${FindingStatus.OPEN.raw} WHERE status=${FindingStatus.TRUSTED.raw}")
+        }
+        if (oldVersion < 4) {
+            createEvidenceTables(db)
+            ensureColumn(db, TABLE_APP, "signer_hashes_json", "TEXT")
+            ensureColumn(db, TABLE_FINDING, "observed_at_ms", "INTEGER")
+            ensureColumn(db, TABLE_FINDING, "manual_fix_steps", "TEXT")
         }
     }
 
@@ -331,6 +404,11 @@ class WeSecureDatabase(context: Context) :
                     put("updated_at_ms", app.updatedAtMs)
                     put("evidence_json", JSONObject(app.evidence.orEmpty()).toString())
                     put("installed_at", app.firstInstalledAtMs)
+                    if (app.signerHashes != null) {
+                        put("signer_hashes_json", encodeStringList(app.signerHashes))
+                    } else {
+                        putNull("signer_hashes_json")
+                    }
                 }
                 check(db.insertWithOnConflict(TABLE_APP, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
             }
@@ -350,7 +428,7 @@ class WeSecureDatabase(context: Context) :
                    is_known_store, is_system, has_launcher, has_accessibility, has_notification_access,
                    is_device_admin, has_overlay, has_all_files, has_camera, has_mic, has_location,
                    has_background_location, has_media_access, has_sms_access,
-                   is_trusted, updated_at_ms, evidence_json, installed_at
+                   is_trusted, updated_at_ms, evidence_json, installed_at, signer_hashes_json
             FROM $TABLE_APP
             ORDER BY label COLLATE NOCASE ASC
             """.trimIndent(),
@@ -377,7 +455,7 @@ class WeSecureDatabase(context: Context) :
                    is_known_store, is_system, has_launcher, has_accessibility, has_notification_access,
                    is_device_admin, has_overlay, has_all_files, has_camera, has_mic, has_location,
                    has_background_location, has_media_access, has_sms_access,
-                   is_trusted, updated_at_ms, evidence_json, installed_at
+                   is_trusted, updated_at_ms, evidence_json, installed_at, signer_hashes_json
             FROM $TABLE_APP
             WHERE package_name = ?
             LIMIT 1
@@ -420,6 +498,16 @@ class WeSecureDatabase(context: Context) :
                     put("has_fix_action", if (item.hasFixAction) 1 else 0)
                     put("can_trust", if (item.canTrust) 1 else 0)
                     put("status", item.status.raw)
+                    if (item.observedAtMs != null) {
+                        put("observed_at_ms", item.observedAtMs)
+                    } else {
+                        putNull("observed_at_ms")
+                    }
+                    if (item.manualFixSteps != null) {
+                        put("manual_fix_steps", item.manualFixSteps)
+                    } else {
+                        putNull("manual_fix_steps")
+                    }
                 }
                 check(db.insertWithOnConflict(TABLE_FINDING, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
             }
@@ -431,13 +519,15 @@ class WeSecureDatabase(context: Context) :
 
     @Synchronized
     fun getFindings(scanId: String?): List<FindingItem> {
-        val resolvedScanId = scanId ?: getLatestCompletedScan()?.id ?: getLatestScan()?.id ?: return emptyList()
+        val latestCompletedId = getLatestCompletedScan()?.id
+        val resolvedScanId = scanId ?: latestCompletedId ?: return emptyList()
         val db = readableDatabase
         val list = mutableListOf<FindingItem>()
         db.rawQuery(
             """
             SELECT id, scan_id, target, package_name, rule_id, severity, confidence,
-                   title, evidence, fix_action, has_fix_action, can_trust, status
+                   title, evidence, fix_action, has_fix_action, can_trust, status,
+                   observed_at_ms, manual_fix_steps
             FROM $TABLE_FINDING
             WHERE scan_id = ?
             ORDER BY severity ASC, status ASC, title COLLATE NOCASE ASC
@@ -448,7 +538,7 @@ class WeSecureDatabase(context: Context) :
                 list.add(readFindingItem(cursor))
             }
         }
-        return if (resolvedScanId == getLatestCompletedScan()?.id) visibleFindings(list) else list
+        return if (resolvedScanId == latestCompletedId) visibleFindings(list) else list
     }
 
     @Synchronized
@@ -457,7 +547,8 @@ class WeSecureDatabase(context: Context) :
         db.rawQuery(
             """
             SELECT id, scan_id, target, package_name, rule_id, severity, confidence,
-                   title, evidence, fix_action, has_fix_action, can_trust, status
+                   title, evidence, fix_action, has_fix_action, can_trust, status,
+                   observed_at_ms, manual_fix_steps
             FROM $TABLE_FINDING
             WHERE id = ?
             LIMIT 1
@@ -473,7 +564,7 @@ class WeSecureDatabase(context: Context) :
 
     @Synchronized
     fun getPreviouslyFlaggedPackages(): Set<String> {
-        val latestId = getLatestCompletedScan()?.id ?: getLatestScan()?.id ?: return emptySet()
+        val latestId = getLatestCompletedScan()?.id ?: return emptySet()
         val db = readableDatabase
         val result = mutableSetOf<String>()
         db.rawQuery(
@@ -575,6 +666,80 @@ class WeSecureDatabase(context: Context) :
     }
 
     @Synchronized
+    fun isScreenShieldEnabled(): Boolean = getMeta(META_SCREEN_SHIELD_ENABLED) == "true"
+
+    @Synchronized
+    fun setScreenShieldEnabled(enabled: Boolean) {
+        setMeta(META_SCREEN_SHIELD_ENABLED, enabled.toString())
+    }
+
+    @Synchronized
+    fun isDiscreetNotificationsEnabled(): Boolean =
+        getMeta(META_DISCREET_NOTIFICATIONS_ENABLED)?.let { it == "true" } ?: true
+
+    @Synchronized
+    fun setDiscreetNotificationsEnabled(enabled: Boolean) {
+        setMeta(META_DISCREET_NOTIFICATIONS_ENABLED, enabled.toString())
+    }
+
+    private fun normalizeRetentionDays(days: Int): Int = when {
+        days <= 7 -> 7
+        days <= 30 -> 30
+        else -> 90
+    }
+
+    @Synchronized
+    fun getDataRetentionDays(): Int =
+        getMeta(META_DATA_RETENTION_DAYS)?.toIntOrNull()?.let { normalizeRetentionDays(it) } ?: 30
+
+    @Synchronized
+    fun setDataRetentionDays(days: Int) {
+        setMeta(META_DATA_RETENTION_DAYS, normalizeRetentionDays(days).toString())
+    }
+
+    @Synchronized
+    fun saveCachedUpdateInfo(info: AppUpdateInfo) {
+        val obj = JSONObject().apply {
+            put("currentVersion", info.currentVersion)
+            if (info.latestVersion != null) put("latestVersion", info.latestVersion)
+            put("updateAvailable", info.updateAvailable)
+            if (info.releaseUrl != null) put("releaseUrl", info.releaseUrl)
+            if (info.downloadUrl != null) put("downloadUrl", info.downloadUrl)
+            if (info.sha256Url != null) put("sha256Url", info.sha256Url)
+            put("checkedAtMs", info.checkedAtMs)
+            if (info.error != null) put("error", info.error)
+        }
+        setMeta(META_CACHED_UPDATE_INFO, obj.toString())
+    }
+
+    @Synchronized
+    fun getCachedUpdateInfo(): AppUpdateInfo? {
+        val raw = getMeta(META_CACHED_UPDATE_INFO) ?: return null
+        return try {
+            val obj = JSONObject(raw)
+            fun optNullableString(key: String): String? =
+                if (obj.has(key) && !obj.isNull(key)) obj.getString(key) else null
+            AppUpdateInfo(
+                currentVersion = obj.getString("currentVersion"),
+                latestVersion = optNullableString("latestVersion"),
+                updateAvailable = obj.getBoolean("updateAvailable"),
+                releaseUrl = optNullableString("releaseUrl"),
+                downloadUrl = optNullableString("downloadUrl"),
+                sha256Url = optNullableString("sha256Url"),
+                checkedAtMs = obj.getLong("checkedAtMs"),
+                error = optNullableString("error")
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @Synchronized
+    fun clearCachedUpdateInfo() {
+        writableDatabase.delete(TABLE_META, "key = ?", arrayOf(META_CACHED_UPDATE_INFO))
+    }
+
+    @Synchronized
     fun deleteAllData() {
         val db = writableDatabase
         db.beginTransaction()
@@ -655,7 +820,8 @@ class WeSecureDatabase(context: Context) :
                 val obj = JSONObject(raw)
                 obj.keys().asSequence().associateWith { obj.getString(it) }
             },
-            firstInstalledAtMs = if (cursor.isNull(23)) null else cursor.getLong(23)
+            firstInstalledAtMs = if (cursor.isNull(23)) null else cursor.getLong(23),
+            signerHashes = if (cursor.isNull(24)) null else decodeStringList(cursor.getString(24))
         )
     }
 
@@ -673,7 +839,9 @@ class WeSecureDatabase(context: Context) :
             fixAction = if (cursor.isNull(9)) null else cursor.getString(9),
             hasFixAction = cursor.getInt(10) == 1,
             canTrust = cursor.getInt(11) == 1,
-            status = FindingStatus.ofRaw(cursor.getInt(12)) ?: FindingStatus.OPEN
+            status = FindingStatus.ofRaw(cursor.getInt(12)) ?: FindingStatus.OPEN,
+            observedAtMs = if (cursor.isNull(13)) null else cursor.getLong(13),
+            manualFixSteps = if (cursor.isNull(14)) null else cursor.getString(14)
         )
     }
 

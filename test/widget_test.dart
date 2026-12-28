@@ -13,7 +13,17 @@ class FakeWeSecureBridge implements WeSecureBridge {
   String? lastOpenedFixId;
   String? lastTrustedPackage;
   String? lastAcknowledgedFindingId;
+  int? lastAckDurationHours;
+  String? lastUnacknowledgedFindingId;
+  String? lastRecheckedFindingId;
   bool privacySettingsOpened = false;
+  bool screenShieldEnabled = false;
+  bool discreetNotificationsEnabled = true;
+  int dataRetentionDays = 30;
+  bool canInstallPackages = true;
+  bool installSettingsOpened = false;
+  String? lastOneTapDownloadUrl;
+  bool cancelOneTapUpdateCalled = false;
   bool? lastCheckForUpdateForce;
   int updateCheckCount = 0;
   String? lastOpenedReleaseUrl;
@@ -35,6 +45,9 @@ class FakeWeSecureBridge implements WeSecureBridge {
     supportedInBuild: false,
     statusText:
         'Live Watch is planned for Phase 4 and not active in this build.',
+    scheduled: false,
+    running: false,
+    canNotify: true,
   );
   PermissionStatusSummary permissionStatus = PermissionStatusSummary(
     queryAllPackagesGranted: true,
@@ -45,6 +58,10 @@ class FakeWeSecureBridge implements WeSecureBridge {
 
   final StreamController<ScanProgressEvent> _progressController =
       StreamController<ScanProgressEvent>.broadcast();
+  final StreamController<UpdateInstallProgress> _updateProgressController =
+      StreamController<UpdateInstallProgress>.broadcast();
+
+  RecheckResult? nextRecheckResult;
 
   @override
   Future<void> cancelScan() async {}
@@ -99,7 +116,158 @@ class FakeWeSecureBridge implements WeSecureBridge {
   @override
   Future<void> acknowledgeFinding(String findingId) async {
     lastAcknowledgedFindingId = findingId;
+    lastAckDurationHours = 168;
   }
+
+  @override
+  Future<void> acknowledgeFindingForHours(
+    String findingId,
+    int durationHours,
+  ) async {
+    lastAcknowledgedFindingId = findingId;
+    lastAckDurationHours = durationHours;
+    findings = findings
+        .map(
+          (f) => f.id == findingId
+              ? FindingItem(
+                  id: f.id,
+                  scanId: f.scanId,
+                  target: f.target,
+                  packageName: f.packageName,
+                  ruleId: f.ruleId,
+                  severity: f.severity,
+                  confidence: f.confidence,
+                  title: f.title,
+                  evidence: f.evidence,
+                  fixAction: f.fixAction,
+                  hasFixAction: f.hasFixAction,
+                  canTrust: f.canTrust,
+                  status: FindingStatus.trusted,
+                  observedAtMs: f.observedAtMs,
+                  manualFixSteps: f.manualFixSteps,
+                )
+              : f,
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> unacknowledgeFinding(String findingId) async {
+    lastUnacknowledgedFindingId = findingId;
+    findings = findings
+        .map(
+          (f) => f.id == findingId
+              ? FindingItem(
+                  id: f.id,
+                  scanId: f.scanId,
+                  target: f.target,
+                  packageName: f.packageName,
+                  ruleId: f.ruleId,
+                  severity: f.severity,
+                  confidence: f.confidence,
+                  title: f.title,
+                  evidence: f.evidence,
+                  fixAction: f.fixAction,
+                  hasFixAction: f.hasFixAction,
+                  canTrust: f.canTrust,
+                  status: FindingStatus.open,
+                  observedAtMs: f.observedAtMs,
+                  manualFixSteps: f.manualFixSteps,
+                )
+              : f,
+        )
+        .toList();
+  }
+
+  @override
+  Future<RecheckResult> recheckFinding(String findingId) async {
+    lastRecheckedFindingId = findingId;
+    return nextRecheckResult ??
+        RecheckResult(
+          findingId: findingId,
+          state: 'resolved',
+          message: 'Verified resolved on device.',
+        );
+  }
+
+  @override
+  Future<bool> getScreenShieldEnabled() async => screenShieldEnabled;
+
+  @override
+  Future<void> setScreenShieldEnabled(bool enabled) async {
+    screenShieldEnabled = enabled;
+  }
+
+  @override
+  Future<bool> getDiscreetNotificationsEnabled() async =>
+      discreetNotificationsEnabled;
+
+  @override
+  Future<void> setDiscreetNotificationsEnabled(bool enabled) async {
+    discreetNotificationsEnabled = enabled;
+  }
+
+  @override
+  Future<int> getDataRetentionDays() async => dataRetentionDays;
+
+  @override
+  Future<void> setDataRetentionDays(int days) async {
+    dataRetentionDays = days;
+  }
+
+  @override
+  Future<void> startOneTapUpdate(
+    String downloadUrl,
+    String sha256Url,
+    String latestTag,
+  ) async {
+    lastOneTapDownloadUrl = downloadUrl;
+    _updateProgressController.add(
+      UpdateInstallProgress(
+        stage: 'downloading',
+        progress: 0.5,
+        message: 'Downloading update...',
+        done: false,
+      ),
+    );
+    if (!canInstallPackages) {
+      _updateProgressController.add(
+        UpdateInstallProgress(
+          stage: 'permission_required',
+          progress: 1.0,
+          message:
+              'Allow We-Secure to install app updates in Android Settings, then tap Update & Install again.',
+          done: true,
+          needsInstallPermission: true,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> cancelOneTapUpdate() async {
+    cancelOneTapUpdateCalled = true;
+    _updateProgressController.add(
+      UpdateInstallProgress(
+        stage: 'cancelled',
+        progress: 0.0,
+        message: 'Update download cancelled.',
+        done: true,
+      ),
+    );
+  }
+
+  @override
+  Future<bool> canRequestPackageInstalls() async => canInstallPackages;
+
+  @override
+  Future<void> openInstallUnknownAppsSettings() async {
+    installSettingsOpened = true;
+  }
+
+  @override
+  Stream<UpdateInstallProgress> streamUpdateProgress() =>
+      _updateProgressController.stream;
 
   @override
   Future<void> openPrivacySettings() async {
@@ -166,6 +334,7 @@ class FakeWeSecureBridge implements WeSecureBridge {
 
   void dispose() {
     _progressController.close();
+    _updateProgressController.close();
   }
 }
 
@@ -440,7 +609,8 @@ void main() {
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
 
-    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.scrollUntilVisible(find.text('Delete all app data'), 200);
+    await tester.ensureVisible(find.text('Delete all app data'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete all app data'));
     await tester.pumpAndSettle();
@@ -642,6 +812,8 @@ void main() {
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.text('Legacy trusted apps'), 200);
+    await tester.pumpAndSettle();
     expect(find.text('Legacy trusted apps'), findsOneWidget);
     expect(find.text('My Trusted App'), findsOneWidget);
     expect(find.text('Online hash-only lookup'), findsNothing);
@@ -685,9 +857,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('View Update'), findsOneWidget);
+      expect(find.text('Update & Install'), findsOneWidget);
+      expect(find.text('Release page'), findsOneWidget);
 
-      await tester.tap(find.text('View Update'));
+      await tester.tap(find.text('Release page'));
       await tester.pumpAndSettle();
 
       expect(
@@ -799,4 +972,146 @@ void main() {
     await tester.tap(find.text('Review Android privacy settings'));
     expect(bridge.privacySettingsOpened, isTrue);
   });
+
+  testWidgets(
+    'One-Tap Update & Install streams progress and requests install permission when needed',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()
+        ..firstRunAcknowledged = true
+        ..canInstallPackages = false
+        ..updateInfo = AppUpdateInfo(
+          currentVersion: '1.0.0+5',
+          latestVersion: 'v1.0.0+6',
+          updateAvailable: true,
+          releaseUrl:
+              'https://github.com/koushik4475/we-secure/releases/tag/v1.0.0%2B6',
+          downloadUrl:
+              'https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B6/app-release.apk',
+          sha256Url:
+              'https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B6/app-release.apk.sha256',
+          checkedAtMs: 1700000000000,
+        );
+
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Update & Install'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Allow installs'), findsOneWidget);
+
+      await tester.tap(find.text('Allow installs'));
+      await tester.pumpAndSettle();
+      expect(bridge.installSettingsOpened, isTrue);
+
+      bridge.canInstallPackages = true;
+      await controller.startOneTapUpdate();
+      await tester.pumpAndSettle();
+      expect(
+        bridge.lastOneTapDownloadUrl,
+        'https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B6/app-release.apk',
+      );
+    },
+  );
+
+  testWidgets(
+    'SettingsScreen toggles Screen Shield and explains Screen Bridge impact',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()..firstRunAcknowledged = true;
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Screen Shield'), 200);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Screen Shield'), findsOneWidget);
+      expect(find.textContaining('Screen Bridge'), findsOneWidget);
+
+      await tester.tap(find.text('Screen Shield'));
+      await tester.pumpAndSettle();
+
+      expect(bridge.screenShieldEnabled, isTrue);
+    },
+  );
+
+  testWidgets(
+    'T17: 320dp width with 200% font scale renders Home and Results without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final bridge = FakeWeSecureBridge()
+        ..firstRunAcknowledged = true
+        ..latestScan = ScanSummary(
+          id: 'scan-1',
+          type: ScanType.quick,
+          startedAtMs: 1700000000000,
+          finishedAtMs: 1700000005000,
+          status: 'completed',
+          skippedChecks: const ['APK hash scan (Phase 4)'],
+          criticalCount: 0,
+          highCount: 1,
+          mediumCount: 0,
+          lowCount: 0,
+        )
+        ..findings = [
+          FindingItem(
+            id: 'f-high',
+            scanId: 'scan-1',
+            target: 'Unknown Helper App',
+            packageName: 'com.example.unknown',
+            ruleId: 'HIGH_UNKNOWN_PRIV',
+            severity: Severity.high,
+            confidence: Confidence.confirmed,
+            title: 'Unknown source app has Accessibility access',
+            evidence: 'Installed outside known stores with Accessibility.',
+            fixAction: 'ACCESSIBILITY_SETTINGS',
+            hasFixAction: true,
+            canTrust: true,
+            status: FindingStatus.open,
+          ),
+        ];
+
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: WeSecureApp(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(find.text('View Results'), 100);
+      await tester.ensureVisible(find.text('View Results'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View Results'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

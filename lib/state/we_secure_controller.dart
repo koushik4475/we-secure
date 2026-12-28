@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../bridge/we_secure_api.g.dart';
-import '../bridge/we_secure_api.g.dart' as api show streamProgress;
+import '../bridge/we_secure_api.g.dart'
+    as api
+    show streamProgress, streamUpdateProgress;
 
 /// Abstraction over the native Android Pigeon bridge for testability.
 abstract class WeSecureBridge {
@@ -16,19 +18,37 @@ abstract class WeSecureBridge {
   Future<List<AuditedApp>> getApps();
   Future<List<TrustedApp>> getTrustedApps();
   Future<void> acknowledgeFinding(String findingId);
+  Future<void> acknowledgeFindingForHours(String findingId, int durationHours);
+  Future<void> unacknowledgeFinding(String findingId);
   Future<void> openPrivacySettings();
   Future<void> trustApp(String packageName);
   Future<void> untrustApp(String packageName);
   Future<bool> openFix(String findingId);
+  Future<RecheckResult> recheckFinding(String findingId);
   Future<WatchStatus> getWatchStatus();
   Future<WatchStatus> setWatch(bool enabled);
   Future<PermissionStatusSummary> getPermissionStatus();
   Future<bool> hasAcknowledgedFirstRun();
   Future<void> setFirstRunAcknowledged();
+  Future<bool> getScreenShieldEnabled();
+  Future<void> setScreenShieldEnabled(bool enabled);
+  Future<bool> getDiscreetNotificationsEnabled();
+  Future<void> setDiscreetNotificationsEnabled(bool enabled);
+  Future<int> getDataRetentionDays();
+  Future<void> setDataRetentionDays(int days);
   Future<void> deleteAllData();
   Future<AppUpdateInfo> checkForUpdate(bool force);
   Future<bool> openUpdateReleasePage(String url);
+  Future<void> startOneTapUpdate(
+    String downloadUrl,
+    String sha256Url,
+    String latestTag,
+  );
+  Future<void> cancelOneTapUpdate();
+  Future<bool> canRequestPackageInstalls();
+  Future<void> openInstallUnknownAppsSettings();
   Stream<ScanProgressEvent> streamProgress();
+  Stream<UpdateInstallProgress> streamUpdateProgress();
 }
 
 /// Production bridge wrapping the Pigeon-generated host API and event stream.
@@ -69,6 +89,16 @@ class PigeonWeSecureBridge implements WeSecureBridge {
       _hostApi.acknowledgeFinding(findingId);
 
   @override
+  Future<void> acknowledgeFindingForHours(
+    String findingId,
+    int durationHours,
+  ) => _hostApi.acknowledgeFindingForHours(findingId, durationHours);
+
+  @override
+  Future<void> unacknowledgeFinding(String findingId) =>
+      _hostApi.unacknowledgeFinding(findingId);
+
+  @override
   Future<void> openPrivacySettings() => _hostApi.openPrivacySettings();
 
   @override
@@ -80,6 +110,10 @@ class PigeonWeSecureBridge implements WeSecureBridge {
 
   @override
   Future<bool> openFix(String findingId) => _hostApi.openFix(findingId);
+
+  @override
+  Future<RecheckResult> recheckFinding(String findingId) =>
+      _hostApi.recheckFinding(findingId);
 
   @override
   Future<WatchStatus> getWatchStatus() => _hostApi.getWatchStatus();
@@ -98,6 +132,28 @@ class PigeonWeSecureBridge implements WeSecureBridge {
   Future<void> setFirstRunAcknowledged() => _hostApi.setFirstRunAcknowledged();
 
   @override
+  Future<bool> getScreenShieldEnabled() => _hostApi.getScreenShieldEnabled();
+
+  @override
+  Future<void> setScreenShieldEnabled(bool enabled) =>
+      _hostApi.setScreenShieldEnabled(enabled);
+
+  @override
+  Future<bool> getDiscreetNotificationsEnabled() =>
+      _hostApi.getDiscreetNotificationsEnabled();
+
+  @override
+  Future<void> setDiscreetNotificationsEnabled(bool enabled) =>
+      _hostApi.setDiscreetNotificationsEnabled(enabled);
+
+  @override
+  Future<int> getDataRetentionDays() => _hostApi.getDataRetentionDays();
+
+  @override
+  Future<void> setDataRetentionDays(int days) =>
+      _hostApi.setDataRetentionDays(days);
+
+  @override
   Future<void> deleteAllData() => _hostApi.deleteAllData();
 
   @override
@@ -109,7 +165,29 @@ class PigeonWeSecureBridge implements WeSecureBridge {
       _hostApi.openUpdateReleasePage(url);
 
   @override
+  Future<void> startOneTapUpdate(
+    String downloadUrl,
+    String sha256Url,
+    String latestTag,
+  ) => _hostApi.startOneTapUpdate(downloadUrl, sha256Url, latestTag);
+
+  @override
+  Future<void> cancelOneTapUpdate() => _hostApi.cancelOneTapUpdate();
+
+  @override
+  Future<bool> canRequestPackageInstalls() =>
+      _hostApi.canRequestPackageInstalls();
+
+  @override
+  Future<void> openInstallUnknownAppsSettings() =>
+      _hostApi.openInstallUnknownAppsSettings();
+
+  @override
   Stream<ScanProgressEvent> streamProgress() => api.streamProgress();
+
+  @override
+  Stream<UpdateInstallProgress> streamUpdateProgress() =>
+      api.streamUpdateProgress();
 }
 
 /// Central application state controller for We-Secure.
@@ -122,12 +200,17 @@ class WeSecureController extends ChangeNotifier {
   final WeSecureBridge _bridge;
   AppLifecycleListener? _lifecycleListener;
   StreamSubscription<ScanProgressEvent>? _progressSub;
+  StreamSubscription<UpdateInstallProgress>? _updateProgressSub;
 
   bool _acknowledgedFirstRun = false;
   bool _isLoading = true;
   bool _isScanning = false;
   bool _isCheckingForUpdate = false;
+  bool _isInstallingUpdate = false;
   bool _pendingSettingsRecheck = false;
+  bool _screenShieldEnabled = false;
+  bool _discreetNotificationsEnabled = true;
+  int _dataRetentionDays = 30;
   String? _errorMessage;
 
   ScanSummary? _latestScan;
@@ -140,11 +223,16 @@ class WeSecureController extends ChangeNotifier {
   PermissionStatusSummary? _permissionStatus;
   ScanProgressEvent? _scanProgress;
   AppUpdateInfo? _updateInfo;
+  UpdateInstallProgress? _updateInstallProgress;
 
   bool get acknowledgedFirstRun => _acknowledgedFirstRun;
   bool get isLoading => _isLoading;
   bool get isScanning => _isScanning;
   bool get isCheckingForUpdate => _isCheckingForUpdate;
+  bool get isInstallingUpdate => _isInstallingUpdate;
+  bool get screenShieldEnabled => _screenShieldEnabled;
+  bool get discreetNotificationsEnabled => _discreetNotificationsEnabled;
+  int get dataRetentionDays => _dataRetentionDays;
   String? get errorMessage => _errorMessage;
 
   ScanSummary? get latestScan => _latestScan;
@@ -157,6 +245,7 @@ class WeSecureController extends ChangeNotifier {
   PermissionStatusSummary? get permissionStatus => _permissionStatus;
   ScanProgressEvent? get scanProgress => _scanProgress;
   AppUpdateInfo? get updateInfo => _updateInfo;
+  UpdateInstallProgress? get updateInstallProgress => _updateInstallProgress;
 
   void clearError() {
     if (_errorMessage == null) return;
@@ -182,6 +271,9 @@ class WeSecureController extends ChangeNotifier {
         _bridge.getTrustedApps(),
         _bridge.getWatchStatus(),
         _bridge.getPermissionStatus(),
+        _bridge.getScreenShieldEnabled(),
+        _bridge.getDiscreetNotificationsEnabled(),
+        _bridge.getDataRetentionDays(),
       ]);
 
       if (_disposed || generation != _loadGeneration) return;
@@ -197,6 +289,9 @@ class WeSecureController extends ChangeNotifier {
       );
       _watchStatus = results[6] as WatchStatus;
       _permissionStatus = results[7] as PermissionStatusSummary;
+      _screenShieldEnabled = results[8] as bool;
+      _discreetNotificationsEnabled = results[9] as bool;
+      _dataRetentionDays = results[10] as int;
 
       if (_latestCompletedScan != null) {
         final rawFindings = await _bridge.getFindings(_latestCompletedScan!.id);
@@ -205,7 +300,7 @@ class WeSecureController extends ChangeNotifier {
       } else {
         _findings = const [];
       }
-    } catch (e) {
+    } catch (_) {
       if (generation == _loadGeneration) {
         _errorMessage = 'Could not load security data.';
       }
@@ -231,9 +326,10 @@ class WeSecureController extends ChangeNotifier {
 
     try {
       _updateInfo = await _bridge.checkForUpdate(force);
-    } catch (e) {
+    } catch (_) {
       if (force) {
-        _errorMessage = 'Could not check for updates: $e';
+        _errorMessage =
+            'Could not check for updates. Check your connection and try again.';
       }
     } finally {
       _isCheckingForUpdate = false;
@@ -246,11 +342,170 @@ class WeSecureController extends ChangeNotifier {
     if (url == null || url.isEmpty) return false;
     try {
       return await _bridge.openUpdateReleasePage(url);
-    } catch (e) {
-      _errorMessage = 'Could not open release page: $e';
+    } catch (_) {
+      _errorMessage = 'Could not open the release page in your browser.';
       notifyListeners();
       return false;
     }
+  }
+
+  Future<void> startOneTapUpdate() async {
+    if (_isInstallingUpdate) return;
+    final info = _updateInfo;
+    if (info == null || !info.updateAvailable) return;
+
+    final downloadUrl = info.downloadUrl;
+    final sha256Url = info.sha256Url;
+    final latestTag = info.latestVersion;
+    if (downloadUrl == null ||
+        downloadUrl.isEmpty ||
+        sha256Url == null ||
+        sha256Url.isEmpty ||
+        latestTag == null ||
+        latestTag.isEmpty) {
+      _errorMessage =
+          'Automatic install is unavailable for this release. Use the release page instead.';
+      notifyListeners();
+      return;
+    }
+
+    _errorMessage = null;
+
+    try {
+      final canInstall = await _bridge.canRequestPackageInstalls();
+      if (_disposed) return;
+      if (!canInstall) {
+        _isInstallingUpdate = false;
+        _updateInstallProgress = UpdateInstallProgress(
+          stage: 'permission',
+          progress: 0.0,
+          message: 'Allow We-Secure to install updates in Android Settings.',
+          done: true,
+          needsInstallPermission: true,
+        );
+        notifyListeners();
+        return;
+      }
+    } catch (_) {
+      _errorMessage = 'Could not verify install permission. Please try again.';
+      notifyListeners();
+      return;
+    }
+
+    _isInstallingUpdate = true;
+    _updateInstallProgress = UpdateInstallProgress(
+      stage: 'downloading',
+      progress: 0.0,
+      message: 'Starting update download...',
+      done: false,
+    );
+    notifyListeners();
+
+    await _updateProgressSub?.cancel();
+    _updateProgressSub = _bridge.streamUpdateProgress().listen(
+      (event) {
+        if (_disposed) return;
+        _updateInstallProgress = event;
+        if (event.done) {
+          _isInstallingUpdate = false;
+          unawaited(_updateProgressSub?.cancel());
+          _updateProgressSub = null;
+          if (event.error != null && event.error!.isNotEmpty) {
+            _errorMessage = _safeUpdateErrorMessage(event.error!);
+          }
+        }
+        notifyListeners();
+      },
+      onError: (_) {
+        if (_disposed) return;
+        _isInstallingUpdate = false;
+        _updateInstallProgress = UpdateInstallProgress(
+          stage: 'error',
+          progress: 0.0,
+          message: 'Update download failed. Please try again.',
+          done: true,
+          error: 'Update failed',
+        );
+        _errorMessage =
+            'Could not download or verify the update. Please try again.';
+        unawaited(_updateProgressSub?.cancel());
+        _updateProgressSub = null;
+        notifyListeners();
+      },
+      onDone: () {
+        if (_disposed) return;
+        if (_isInstallingUpdate) {
+          _isInstallingUpdate = false;
+          _updateProgressSub = null;
+          notifyListeners();
+        }
+      },
+    );
+
+    try {
+      await _bridge.startOneTapUpdate(downloadUrl, sha256Url, latestTag);
+    } catch (_) {
+      if (_disposed) return;
+      _isInstallingUpdate = false;
+      _updateInstallProgress = UpdateInstallProgress(
+        stage: 'error',
+        progress: 0.0,
+        message: 'Could not start update. Please try again.',
+        done: true,
+        error: 'Update failed',
+      );
+      _errorMessage =
+          'Could not start the update. Check your connection and try again.';
+      await _updateProgressSub?.cancel();
+      _updateProgressSub = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> cancelOneTapUpdate() async {
+    try {
+      await _bridge.cancelOneTapUpdate();
+    } catch (_) {
+      _errorMessage = 'Could not cancel the update download.';
+    } finally {
+      await _updateProgressSub?.cancel();
+      _updateProgressSub = null;
+      _isInstallingUpdate = false;
+      _updateInstallProgress = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> openInstallUnknownAppsSettings() async {
+    try {
+      await _bridge.openInstallUnknownAppsSettings();
+    } catch (_) {
+      _errorMessage =
+          'Open Android Settings and allow We-Secure to install unknown apps.';
+      notifyListeners();
+    }
+  }
+
+  static String _safeUpdateErrorMessage(String raw) {
+    final lower = raw.toLowerCase();
+    if (lower.contains('sha') ||
+        lower.contains('checksum') ||
+        lower.contains('verify') ||
+        lower.contains('signature')) {
+      return 'Update verification failed. The downloaded file did not match its security checksum.';
+    }
+    if (lower.contains('permission') || lower.contains('install')) {
+      return 'Install permission is required to apply the update.';
+    }
+    if (lower.contains('cancel')) {
+      return 'Update download cancelled.';
+    }
+    if (lower.contains('rate') ||
+        lower.contains('403') ||
+        lower.contains('429')) {
+      return 'GitHub rate limit reached. Please try again later.';
+    }
+    return 'Update could not be completed. Check your connection and try again.';
   }
 
   Future<void> acknowledgeFirstRun() async {
@@ -290,7 +545,7 @@ class WeSecureController extends ChangeNotifier {
 
     _progressSub = _bridge.streamProgress().listen(
       receive,
-      onError: (Object error) {
+      onError: (_) {
         _finishScan('Scan interrupted. Please retry.');
       },
       onDone: () {
@@ -316,10 +571,12 @@ class WeSecureController extends ChangeNotifier {
           currentLabel: _scanProgress!.currentLabel,
           done: _scanProgress!.done,
           error: _scanProgress!.error,
+          processedCount: _scanProgress!.processedCount,
+          totalCount: _scanProgress!.totalCount,
         );
         notifyListeners();
       }
-    } catch (e) {
+    } catch (_) {
       await _finishScan(
         'Could not start the audit. Check for an active scan and retry.',
       );
@@ -335,17 +592,31 @@ class WeSecureController extends ChangeNotifier {
     if (_disposed) return;
     await loadAll();
     if (error != null && error.isNotEmpty) {
-      _errorMessage = error;
+      _errorMessage = _safeScanErrorMessage(error);
       notifyListeners();
     }
+  }
+
+  static String _safeScanErrorMessage(String raw) {
+    final lower = raw.toLowerCase();
+    if (lower.contains('interrupted')) {
+      return 'Scan interrupted. Please retry.';
+    }
+    if (lower.contains('cancel')) {
+      return 'Scan cancelled.';
+    }
+    if (lower.contains('active scan')) {
+      return 'Could not start the audit. Check for an active scan and retry.';
+    }
+    return 'Scan could not be completed. Please retry.';
   }
 
   Future<void> cancelScan() async {
     if (!_isScanning) return;
     try {
       await _bridge.cancelScan();
-    } catch (e) {
-      _errorMessage = 'Could not cancel scan: $e';
+    } catch (_) {
+      _errorMessage = 'Could not cancel the scan. Please try again.';
     } finally {
       await _finishScan();
     }
@@ -365,6 +636,53 @@ class WeSecureController extends ChangeNotifier {
     }
   }
 
+  Future<void> acknowledgeFindingForHours(
+    String findingId,
+    int durationHours,
+  ) async {
+    try {
+      await _bridge.acknowledgeFindingForHours(findingId, durationHours);
+      await loadAll();
+    } catch (_) {
+      _errorMessage =
+          'Could not acknowledge this finding. Scan again to verify the app.';
+      notifyListeners();
+    }
+  }
+
+  Future<void> unacknowledgeFinding(String findingId) async {
+    try {
+      await _bridge.unacknowledgeFinding(findingId);
+      await loadAll();
+    } catch (_) {
+      _errorMessage = 'Could not undo acknowledgement for this finding.';
+      notifyListeners();
+    }
+  }
+
+  Future<RecheckResult?> recheckFinding(String findingId) async {
+    try {
+      final result = await _bridge.recheckFinding(findingId);
+      if (_disposed) return null;
+      if (result.updatedFinding != null) {
+        final updated = result.updatedFinding!;
+        final idx = _findings.indexWhere((f) => f.id == updated.id);
+        if (idx >= 0) {
+          final copy = List<FindingItem>.from(_findings);
+          copy[idx] = updated;
+          _findings = List<FindingItem>.unmodifiable(_sortFindings(copy));
+        }
+      }
+      notifyListeners();
+      return result;
+    } catch (_) {
+      _errorMessage =
+          'Could not recheck this finding right now. Please try again.';
+      notifyListeners();
+      return null;
+    }
+  }
+
   Future<void> openPrivacySettings() async {
     try {
       await _bridge.openPrivacySettings();
@@ -379,8 +697,9 @@ class WeSecureController extends ChangeNotifier {
     try {
       await _bridge.trustApp(packageName);
       await loadAll();
-    } catch (e) {
-      _errorMessage = 'Could not trust app: $e';
+    } catch (_) {
+      _errorMessage =
+          'Could not update trusted app status. Please try again.';
       notifyListeners();
     }
   }
@@ -389,8 +708,8 @@ class WeSecureController extends ChangeNotifier {
     try {
       await _bridge.untrustApp(packageName);
       await loadAll();
-    } catch (e) {
-      _errorMessage = 'Could not untrust app: $e';
+    } catch (_) {
+      _errorMessage = 'Could not remove this app from the trusted list.';
       notifyListeners();
     }
   }
@@ -402,8 +721,8 @@ class WeSecureController extends ChangeNotifier {
         _pendingSettingsRecheck = true;
       }
       return opened;
-    } catch (e) {
-      _errorMessage = 'Could not open settings: $e';
+    } catch (_) {
+      _errorMessage = 'Could not open Android Settings for this item.';
       notifyListeners();
       return false;
     }
@@ -413,8 +732,41 @@ class WeSecureController extends ChangeNotifier {
     try {
       _watchStatus = await _bridge.setWatch(enabled);
       notifyListeners();
-    } catch (e) {
-      _errorMessage = 'Could not update Live Watch: $e';
+    } catch (_) {
+      _errorMessage = 'Could not update Guardian settings. Please try again.';
+      notifyListeners();
+    }
+  }
+
+  Future<void> setScreenShieldEnabled(bool enabled) async {
+    try {
+      await _bridge.setScreenShieldEnabled(enabled);
+      _screenShieldEnabled = enabled;
+      notifyListeners();
+    } catch (_) {
+      _errorMessage = 'Could not update Screen Shield setting.';
+      notifyListeners();
+    }
+  }
+
+  Future<void> setDiscreetNotificationsEnabled(bool enabled) async {
+    try {
+      await _bridge.setDiscreetNotificationsEnabled(enabled);
+      _discreetNotificationsEnabled = enabled;
+      notifyListeners();
+    } catch (_) {
+      _errorMessage = 'Could not update notification preference.';
+      notifyListeners();
+    }
+  }
+
+  Future<void> setDataRetentionDays(int days) async {
+    try {
+      await _bridge.setDataRetentionDays(days);
+      _dataRetentionDays = days;
+      notifyListeners();
+    } catch (_) {
+      _errorMessage = 'Could not update data retention period.';
       notifyListeners();
     }
   }
@@ -423,11 +775,18 @@ class WeSecureController extends ChangeNotifier {
     try {
       ++_loadGeneration;
       _isScanning = false;
+      _isInstallingUpdate = false;
       await _progressSub?.cancel();
       _progressSub = null;
+      await _updateProgressSub?.cancel();
+      _updateProgressSub = null;
       await _bridge.deleteAllData();
       _updateInfo = null;
+      _updateInstallProgress = null;
       _pendingSettingsRecheck = false;
+      _screenShieldEnabled = false;
+      _discreetNotificationsEnabled = true;
+      _dataRetentionDays = 30;
       _latestScan = null;
       _latestCompletedScan = null;
       _history = const [];
@@ -436,8 +795,8 @@ class WeSecureController extends ChangeNotifier {
       _trustedApps = const [];
       _scanProgress = null;
       await loadAll();
-    } catch (e) {
-      _errorMessage = 'Could not delete app data: $e';
+    } catch (_) {
+      _errorMessage = 'Could not delete local app data. Please try again.';
       notifyListeners();
     }
   }
@@ -463,6 +822,17 @@ class WeSecureController extends ChangeNotifier {
       final apps = await _bridge.getApps();
       _watchStatus = await _bridge.getWatchStatus();
       _history = List.unmodifiable(await _bridge.getScanHistory());
+      _screenShieldEnabled = await _bridge.getScreenShieldEnabled();
+      _discreetNotificationsEnabled =
+          await _bridge.getDiscreetNotificationsEnabled();
+      _dataRetentionDays = await _bridge.getDataRetentionDays();
+
+      if (_updateInstallProgress?.needsInstallPermission == true) {
+        final canInstall = await _bridge.canRequestPackageInstalls();
+        if (canInstall && !_disposed) {
+          _updateInstallProgress = null;
+        }
+      }
 
       _latestScan = latest;
       _latestCompletedScan = latestCompleted;
@@ -497,6 +867,7 @@ class WeSecureController extends ChangeNotifier {
     _disposed = true;
     _lifecycleListener?.dispose();
     _progressSub?.cancel();
+    _updateProgressSub?.cancel();
     super.dispose();
   }
 }
