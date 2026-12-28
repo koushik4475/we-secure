@@ -28,6 +28,39 @@ class FakeWeSecureBridge implements WeSecureBridge {
   int updateCheckCount = 0;
   String? lastOpenedReleaseUrl;
 
+  bool startVisibleWatchCalled = false;
+  bool stopVisibleWatchCalled = false;
+  bool usageAccessSettingsOpened = false;
+  bool privacyDashboardOpened = false;
+  String? lastOpenedAppDataUsagePackage;
+  int? lastTrafficWindowDays;
+  (String, String, WatchReviewAction)? lastTrafficReview;
+  bool deleteWatchHistoryCalled = false;
+  bool? lastBackgroundWatchSummaries;
+
+  WatchCoverage watchCoverage = WatchCoverage(
+    usageAccessGranted: false,
+    notificationsGranted: true,
+    queryAllPackagesGranted: true,
+    allFilesAccessGranted: false,
+    cameraSignalSupported: true,
+    micSignalSupported: true,
+    usbSignalSupported: true,
+    networkStatsSupported: true,
+    visibleWatchRunning: false,
+    backgroundSummariesEnabled: false,
+    lastRefreshMs: 1700000000000,
+    activeSensorsCount: 0,
+    cameraState: 'available',
+    status: WatchStatusCode.paused,
+    source: 'test',
+    profileScope: 'personal',
+    observedAtMs: 1700000000000,
+    gaps: const [],
+  );
+  List<WatchActivityItem> watchActivity = [];
+  WatchTrafficSummary? watchTrafficSummary;
+
   AppUpdateInfo updateInfo = AppUpdateInfo(
     currentVersion: '1.0.0',
     updateAvailable: false,
@@ -60,6 +93,8 @@ class FakeWeSecureBridge implements WeSecureBridge {
       StreamController<ScanProgressEvent>.broadcast();
   final StreamController<UpdateInstallProgress> _updateProgressController =
       StreamController<UpdateInstallProgress>.broadcast();
+  final StreamController<HardwareChangeEvent> _hardwareController =
+      StreamController<HardwareChangeEvent>.broadcast();
 
   RecheckResult? nextRecheckResult;
 
@@ -332,9 +367,232 @@ class FakeWeSecureBridge implements WeSecureBridge {
     return true;
   }
 
+  @override
+  Future<WatchCoverage> getCoverage() async => watchCoverage;
+
+  @override
+  Future<WatchActivityPage> getActivityPage(
+    int? beforeMs,
+    int limit,
+    String? categoryFilter,
+    WatchClassification? classificationFilter,
+    String? packageNameFilter,
+  ) async {
+    var items = watchActivity;
+    if (packageNameFilter != null) {
+      items = items.where((i) => i.packageName == packageNameFilter).toList();
+    }
+    if (beforeMs != null) {
+      items = items.where((i) => i.observedAtMs < beforeMs).toList();
+    }
+    final pageItems = items.take(limit).toList();
+    final hasMore = items.length > limit;
+    return WatchActivityPage(
+      items: pageItems,
+      nextCursorMs: pageItems.isNotEmpty ? pageItems.last.observedAtMs : null,
+      hasMore: hasMore,
+      totalCount: items.length,
+      status: WatchStatusCode.available,
+      source: 'test',
+      profileScope: 'personal',
+      observedAtMs: 1700000000000,
+    );
+  }
+
+  @override
+  Future<WatchTrafficSummary> getTrafficSummary(int windowDays) async {
+    lastTrafficWindowDays = windowDays;
+    return watchTrafficSummary ??
+        WatchTrafficSummary(
+          windowDays: windowDays,
+          windowStartMs: 1700000000000 - windowDays * 86400000,
+          windowEndMs: 1700000000000,
+          totalTxBytes: 0,
+          totalRxBytes: 0,
+          reviewCount: 0,
+          apps: const [],
+          missingIntervals: const [],
+          status: WatchStatusCode.available,
+          source: 'test',
+          profileScope: 'personal',
+          observedAtMs: 1700000000000,
+        );
+  }
+
+  @override
+  Future<WatchCoverage> startVisibleWatch() async {
+    startVisibleWatchCalled = true;
+    watchCoverage = WatchCoverage(
+      usageAccessGranted: watchCoverage.usageAccessGranted,
+      notificationsGranted: watchCoverage.notificationsGranted,
+      queryAllPackagesGranted: watchCoverage.queryAllPackagesGranted,
+      allFilesAccessGranted: watchCoverage.allFilesAccessGranted,
+      cameraSignalSupported: watchCoverage.cameraSignalSupported,
+      micSignalSupported: watchCoverage.micSignalSupported,
+      usbSignalSupported: watchCoverage.usbSignalSupported,
+      networkStatsSupported: watchCoverage.networkStatsSupported,
+      visibleWatchRunning: true,
+      backgroundSummariesEnabled: watchCoverage.backgroundSummariesEnabled,
+      lastRefreshMs: watchCoverage.lastRefreshMs,
+      activeSensorsCount: watchCoverage.activeSensorsCount,
+      cameraState: watchCoverage.cameraState,
+      status: WatchStatusCode.available,
+      source: watchCoverage.source,
+      profileScope: watchCoverage.profileScope,
+      observedAtMs: watchCoverage.observedAtMs,
+      gapReason: watchCoverage.gapReason,
+      gaps: watchCoverage.gaps,
+    );
+    return watchCoverage;
+  }
+
+  @override
+  Future<WatchCoverage> stopVisibleWatch() async {
+    stopVisibleWatchCalled = true;
+    watchCoverage = WatchCoverage(
+      usageAccessGranted: watchCoverage.usageAccessGranted,
+      notificationsGranted: watchCoverage.notificationsGranted,
+      queryAllPackagesGranted: watchCoverage.queryAllPackagesGranted,
+      allFilesAccessGranted: watchCoverage.allFilesAccessGranted,
+      cameraSignalSupported: watchCoverage.cameraSignalSupported,
+      micSignalSupported: watchCoverage.micSignalSupported,
+      usbSignalSupported: watchCoverage.usbSignalSupported,
+      networkStatsSupported: watchCoverage.networkStatsSupported,
+      visibleWatchRunning: false,
+      backgroundSummariesEnabled: watchCoverage.backgroundSummariesEnabled,
+      lastRefreshMs: watchCoverage.lastRefreshMs,
+      activeSensorsCount: watchCoverage.activeSensorsCount,
+      cameraState: watchCoverage.cameraState,
+      status: WatchStatusCode.paused,
+      source: watchCoverage.source,
+      profileScope: watchCoverage.profileScope,
+      observedAtMs: watchCoverage.observedAtMs,
+      gapReason: watchCoverage.gapReason,
+      gaps: watchCoverage.gaps,
+    );
+    return watchCoverage;
+  }
+
+  @override
+  Future<void> reviewWatchTraffic(
+    String packageName,
+    String networkType,
+    WatchReviewAction action,
+  ) async {
+    lastTrafficReview = (packageName, networkType, action);
+    final summary = watchTrafficSummary;
+    if (summary != null) {
+      final newState = switch (action) {
+        WatchReviewAction.markExpected => WatchReviewState.expectedMuted,
+        WatchReviewAction.dismiss => WatchReviewState.dismissed,
+        WatchReviewAction.reset => WatchReviewState.pending,
+      };
+      watchTrafficSummary = WatchTrafficSummary(
+        windowDays: summary.windowDays,
+        windowStartMs: summary.windowStartMs,
+        windowEndMs: summary.windowEndMs,
+        totalTxBytes: summary.totalTxBytes,
+        totalRxBytes: summary.totalRxBytes,
+        reviewCount: summary.reviewCount,
+        apps: summary.apps
+            .map(
+              (a) => a.packageName == packageName && a.networkType == networkType
+                  ? WatchTrafficAppSummary(
+                      packageName: a.packageName,
+                      appLabel: a.appLabel,
+                      profileScope: a.profileScope,
+                      networkType: a.networkType,
+                      txBytes: a.txBytes,
+                      rxBytes: a.rxBytes,
+                      medianBytes: a.medianBytes,
+                      sampleCount: a.sampleCount,
+                      classification: a.classification,
+                      reviewState: newState,
+                      windowStartMs: a.windowStartMs,
+                      windowEndMs: a.windowEndMs,
+                      observedAtMs: a.observedAtMs,
+                      source: a.source,
+                      status: a.status,
+                      gapReason: a.gapReason,
+                      explanation: a.explanation,
+                    )
+                  : a,
+            )
+            .toList(),
+        missingIntervals: summary.missingIntervals,
+        status: summary.status,
+        source: summary.source,
+        profileScope: summary.profileScope,
+        observedAtMs: summary.observedAtMs,
+        gapReason: summary.gapReason,
+      );
+    }
+  }
+
+  @override
+  Future<void> deleteWatchHistory() async {
+    deleteWatchHistoryCalled = true;
+    watchActivity = [];
+    watchTrafficSummary = null;
+  }
+
+  @override
+  Future<bool> setBackgroundWatchSummaries(bool enabled) async {
+    lastBackgroundWatchSummaries = enabled;
+    watchCoverage = WatchCoverage(
+      usageAccessGranted: watchCoverage.usageAccessGranted,
+      notificationsGranted: watchCoverage.notificationsGranted,
+      queryAllPackagesGranted: watchCoverage.queryAllPackagesGranted,
+      allFilesAccessGranted: watchCoverage.allFilesAccessGranted,
+      cameraSignalSupported: watchCoverage.cameraSignalSupported,
+      micSignalSupported: watchCoverage.micSignalSupported,
+      usbSignalSupported: watchCoverage.usbSignalSupported,
+      networkStatsSupported: watchCoverage.networkStatsSupported,
+      visibleWatchRunning: watchCoverage.visibleWatchRunning,
+      backgroundSummariesEnabled: enabled,
+      lastRefreshMs: watchCoverage.lastRefreshMs,
+      activeSensorsCount: watchCoverage.activeSensorsCount,
+      cameraState: watchCoverage.cameraState,
+      status: watchCoverage.status,
+      source: watchCoverage.source,
+      profileScope: watchCoverage.profileScope,
+      observedAtMs: watchCoverage.observedAtMs,
+      gapReason: watchCoverage.gapReason,
+      gaps: watchCoverage.gaps,
+    );
+    return enabled;
+  }
+
+  @override
+  Future<bool> openUsageAccessSettings() async {
+    usageAccessSettingsOpened = true;
+    return true;
+  }
+
+  @override
+  Future<bool> openPrivacyDashboard() async {
+    privacyDashboardOpened = true;
+    return true;
+  }
+
+  @override
+  Future<bool> openAppDataUsage(String packageName) async {
+    lastOpenedAppDataUsagePackage = packageName;
+    return true;
+  }
+
+  @override
+  Stream<HardwareChangeEvent> streamHardwareChanges() =>
+      _hardwareController.stream;
+
+  void emitHardwareChange(HardwareChangeEvent event) {
+    _hardwareController.add(event);
+  }
+
   void dispose() {
     _progressController.close();
     _updateProgressController.close();
+    _hardwareController.close();
   }
 }
 
@@ -1111,6 +1369,321 @@ void main() {
       await tester.tap(find.text('View Results'));
       await tester.pumpAndSettle();
 
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Home Live Watch shortcut opens Live Watch with all 4 sections',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()..firstRunAcknowledged = true;
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Live Watch'), findsOneWidget);
+      expect(find.text('Paused'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Open Live Watch'), 150);
+      await tester.ensureVisible(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+
+      expect(bridge.startVisibleWatchCalled, isTrue);
+      expect(find.text('Coverage'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Activity'), 200);
+      expect(find.text('Activity'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Hardware'), 200);
+      expect(find.text('Hardware'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Files & sensors'), 200);
+      expect(find.text('Files & sensors'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Data sent'), 200);
+      expect(find.text('Data sent'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Usage Access disclosure can be dismissed without prompting in a loop',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()..firstRunAcknowledged = true;
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Open Live Watch'), 150);
+      await tester.ensureVisible(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Optional: Allow Usage Access'), findsOneWidget);
+
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Optional: Allow Usage Access'), findsNothing);
+      expect(bridge.usageAccessSettingsOpened, isFalse);
+
+      // Hardware section remains usable after declining.
+      await tester.scrollUntilVisible(find.text('Hardware'), 200);
+      expect(find.text('Hardware'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Incident view toggles 24h/7d and shows honest non-theft disclaimer',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()
+        ..firstRunAcknowledged = true
+        ..watchTrafficSummary = WatchTrafficSummary(
+          windowDays: 1,
+          windowStartMs: 1700000000000 - 86400000,
+          windowEndMs: 1700000000000,
+          totalTxBytes: 0,
+          totalRxBytes: 0,
+          reviewCount: 0,
+          apps: const [],
+          missingIntervals: const ['2023-11-14 02:00 - 04:00 (Device off)'],
+          status: WatchStatusCode.partial,
+          source: 'test',
+          profileScope: 'personal',
+          observedAtMs: 1700000000000,
+        );
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Open Live Watch'), 150);
+      await tester.ensureVisible(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Was my data stolen? These records cannot establish theft.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('2023-11-14 02:00 - 04:00'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '7d'));
+      await tester.pumpAndSettle();
+      expect(bridge.lastTrafficWindowDays, 7);
+    },
+  );
+
+  testWidgets(
+    'App detail timeline and Data sent review actions work',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()
+        ..firstRunAcknowledged = true
+        ..apps = [
+          AuditedApp(
+            packageName: 'com.example.sync',
+            label: 'Example Sync',
+            certificateHash: 'hash',
+            versionCode: 1,
+            versionName: '1.0',
+            isKnownStore: true,
+            isSystem: false,
+            hasLauncher: true,
+            hasAccessibility: false,
+            hasNotificationAccess: false,
+            isDeviceAdmin: false,
+            hasOverlay: false,
+            hasAllFiles: false,
+            hasCamera: true,
+            hasMic: false,
+            hasLocation: false,
+            hasBackgroundLocation: false,
+            hasMediaAccess: false,
+            hasSmsAccess: false,
+            isTrusted: false,
+            updatedAtMs: 1700000000000,
+          ),
+        ]
+        ..watchActivity = [
+          WatchActivityItem(
+            id: 'act-1',
+            observedAtMs: 1700000000000,
+            category: 'activity',
+            packageName: 'com.example.sync',
+            appLabel: 'Example Sync',
+            profileScope: 'personal',
+            source: 'usage_stats',
+            signalType: 'foreground',
+            summary: 'Moved to foreground',
+            classification: WatchClassification.history,
+            reviewState: WatchReviewState.pending,
+            status: WatchStatusCode.available,
+          ),
+        ]
+        ..watchTrafficSummary = WatchTrafficSummary(
+          windowDays: 1,
+          windowStartMs: 1700000000000 - 86400000,
+          windowEndMs: 1700000000000,
+          totalTxBytes: 180 * 1024 * 1024,
+          totalRxBytes: 10 * 1024 * 1024,
+          reviewCount: 1,
+          apps: [
+            WatchTrafficAppSummary(
+              packageName: 'com.example.sync',
+              appLabel: 'Example Sync',
+              profileScope: 'personal',
+              networkType: 'Wi-Fi',
+              txBytes: 180 * 1024 * 1024,
+              rxBytes: 10 * 1024 * 1024,
+              medianBytes: 20 * 1024 * 1024,
+              sampleCount: 5,
+              classification: WatchClassification.review,
+              reviewState: WatchReviewState.pending,
+              windowStartMs: 1700000000000 - 86400000,
+              windowEndMs: 1700000000000,
+              observedAtMs: 1700000000000,
+              source: 'network_stats',
+              status: WatchStatusCode.available,
+              explanation: 'Higher than recent median.',
+            ),
+          ],
+          missingIntervals: const [],
+          status: WatchStatusCode.available,
+          source: 'network_stats',
+          profileScope: 'personal',
+          observedAtMs: 1700000000000,
+        );
+
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Open Live Watch'), 150);
+      await tester.ensureVisible(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+
+      // Open App Detail from Activity
+      await tester.scrollUntilVisible(find.text('Moved to foreground'), 200);
+      await tester.ensureVisible(find.text('Moved to foreground'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moved to foreground'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('com.example.sync'), findsOneWidget);
+      expect(find.text('Android events'), findsOneWidget);
+      expect(find.text('Verified permissions'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Traffic totals'), 200);
+      expect(find.text('Traffic totals'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Device-wide changes'), 200);
+      expect(find.text('Device-wide changes'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Data sent review card
+      await tester.scrollUntilVisible(
+        find.textContaining('Example Sync sent 180 MiB'),
+        200,
+      );
+      expect(
+        find.textContaining('Example Sync sent 180 MiB'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Android does not identify what was sent.'),
+        findsOneWidget,
+      );
+
+      await tester.scrollUntilVisible(find.text('Mark expected'), 100);
+      await tester.ensureVisible(find.text('Mark expected'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mark expected'));
+      await tester.pumpAndSettle();
+
+      expect(
+        bridge.lastTrafficReview,
+        ('com.example.sync', 'Wi-Fi', WatchReviewAction.markExpected),
+      );
+    },
+  );
+
+  testWidgets(
+    '320dp width with 200% font scale renders Live Watch and App Detail without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final bridge = FakeWeSecureBridge()
+        ..firstRunAcknowledged = true
+        ..watchActivity = [
+          WatchActivityItem(
+            id: 'act-1',
+            observedAtMs: 1700000000000,
+            category: 'activity',
+            packageName: 'com.example.sync',
+            appLabel: 'Example Sync',
+            profileScope: 'personal',
+            source: 'usage_stats',
+            signalType: 'foreground',
+            summary: 'Moved to foreground',
+            classification: WatchClassification.history,
+            reviewState: WatchReviewState.pending,
+            status: WatchStatusCode.available,
+          ),
+        ];
+
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: WeSecureApp(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(find.text('Open Live Watch'), 100);
+      await tester.ensureVisible(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Live Watch'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(find.text('Moved to foreground'), 200);
+      await tester.ensureVisible(find.text('Moved to foreground'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Moved to foreground'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );

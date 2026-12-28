@@ -32,6 +32,8 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
     private val coordinator by lazy { AuditCoordinator.get(applicationContext) }
     private val db get() = coordinator.db
     private val scanner get() = coordinator.scanner
+    private val liveWatchManagerDelegate = lazy { LiveWatchManager.get(applicationContext, db) }
+    private val liveWatchManager get() = liveWatchManagerDelegate.value
     private lateinit var updateChecker: AppUpdateChecker
     private val mainHandler = Handler(Looper.getMainLooper())
     private val readExecutor = Executors.newCachedThreadPool()
@@ -137,15 +139,34 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         }
     }
 
+    private val hardwareChangesStreamHandler = object : StreamHardwareChangesStreamHandler() {
+        override fun onListen(p0: Any?, sink: PigeonEventSink<HardwareChangeEvent>) {
+            liveWatchManager.attachHardwareListener { event ->
+                if (!isDestroyed) sink.success(event)
+            }
+        }
+
+        override fun onCancel(p0: Any?) {
+            liveWatchManager.detachHardwareListener()
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        applyScreenShield(runCatching { db.isScreenShieldEnabled() }.getOrDefault(false))
-        updateChecker = AppUpdateChecker(applicationContext, db)
+        readBackground({ outcome ->
+            if (!isDestroyed) {
+                applyScreenShield(outcome.getOrDefault(false))
+            }
+        }) {
+            db.isScreenShieldEnabled()
+        }
+        updateChecker = AppUpdateChecker(applicationContext) { coordinator.db }
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         WeSecureHostApi.setUp(messenger, this)
         StreamProgressStreamHandler.register(messenger, progressStreamHandler)
         StreamUpdateProgressStreamHandler.register(messenger, updateProgressStreamHandler)
+        StreamHardwareChangesStreamHandler.register(messenger, hardwareChangesStreamHandler)
     }
 
     private fun detach() {
@@ -180,11 +201,20 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         if (Build.VERSION.SDK_INT >= 35) recording?.let { runCatching { windowManager.removeScreenRecordingCallback(it) } }
         capture = null
         recording = null
+        if (liveWatchManagerDelegate.isInitialized()) {
+            runCatching { liveWatchManager.stopVisibleWatchQuietly() }
+        }
         super.onStop()
     }
 
     override fun onDestroy() {
         detach()
+        if (liveWatchManagerDelegate.isInitialized()) {
+            runCatching {
+                liveWatchManager.detachHardwareListener()
+                liveWatchManager.stopVisibleWatchQuietly()
+            }
+        }
         updateReceiver = null
         pendingWatchCallback?.invoke(Result.failure(IllegalStateException("Activity destroyed")))
         pendingWatchCallback = null
@@ -393,6 +423,7 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
     override fun deleteAllData(callback: (Result<Unit>) -> Unit) {
         coordinator.beginReset()
         background(callback) {
+            liveWatchManager.deleteWatchHistory()
             coordinator.reset()
             updateChecker.clearCache()
         }
@@ -455,6 +486,83 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
                         Uri.parse("package:$packageName")
                     )
                 )
+            }
+        )
+    }
+
+    override fun getCoverage(callback: (Result<WatchCoverage>) -> Unit) =
+        readBackground(callback) { liveWatchManager.getCoverage() }
+
+    override fun getActivityPage(
+        beforeMs: Long?,
+        limit: Long,
+        categoryFilter: String?,
+        classificationFilter: WatchClassification?,
+        packageNameFilter: String?,
+        callback: (Result<WatchActivityPage>) -> Unit
+    ) = readBackground(callback) {
+        liveWatchManager.getActivityPage(
+            beforeMs = beforeMs,
+            limit = limit,
+            categoryFilter = categoryFilter,
+            classificationFilter = classificationFilter,
+            packageNameFilter = packageNameFilter
+        )
+    }
+
+    override fun getTrafficSummary(windowDays: Long, callback: (Result<WatchTrafficSummary>) -> Unit) =
+        readBackground(callback) { liveWatchManager.getTrafficSummary(windowDays) }
+
+    override fun startVisibleWatch(callback: (Result<WatchCoverage>) -> Unit) =
+        readBackground(callback) { liveWatchManager.startVisibleWatch() }
+
+    override fun stopVisibleWatch(callback: (Result<WatchCoverage>) -> Unit) =
+        readBackground(callback) { liveWatchManager.stopVisibleWatch() }
+
+    override fun reviewWatchTraffic(
+        packageName: String,
+        networkType: String,
+        action: WatchReviewAction,
+        callback: (Result<Unit>) -> Unit
+    ) = background(callback) {
+        liveWatchManager.reviewWatchTraffic(packageName, networkType, action)
+    }
+
+    override fun deleteWatchHistory(callback: (Result<Unit>) -> Unit) =
+        background(callback) { liveWatchManager.deleteWatchHistory() }
+
+    override fun setBackgroundWatchSummaries(enabled: Boolean, callback: (Result<Boolean>) -> Unit) =
+        background(callback) { liveWatchManager.setBackgroundWatchSummaries(enabled) }
+
+    override fun openUsageAccessSettings(callback: (Result<Boolean>) -> Unit) {
+        callback(
+            runCatching {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                true
+            }
+        )
+    }
+
+    override fun openPrivacyDashboard(callback: (Result<Boolean>) -> Unit) {
+        callback(
+            runCatching {
+                val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    "android.intent.action.REVIEW_PRIVACY_DASHBOARD"
+                } else {
+                    Settings.ACTION_PRIVACY_SETTINGS
+                }
+                startActivity(Intent(action))
+                true
+            }
+        )
+    }
+
+    override fun openAppDataUsage(packageName: String, callback: (Result<Boolean>) -> Unit) {
+        callback(
+            runCatching {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                startActivity(intent)
+                true
             }
         )
     }

@@ -28,6 +28,25 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val targetPlatforms = project.findProperty("target-platform")?.toString()
+            ?.split(",")
+            ?.mapNotNull { platform ->
+                when (platform.trim()) {
+                    "android-arm64" -> "arm64-v8a"
+                    "android-arm" -> "armeabi-v7a"
+                    "android-x64" -> "x86_64"
+                    else -> null
+                }
+            }
+            ?.distinct()
+            ?.takeIf { it.isNotEmpty() }
+            ?: listOf("armeabi-v7a", "arm64-v8a", "x86_64")
+
+        ndk {
+            abiFilters.clear()
+            abiFilters.addAll(targetPlatforms)
+        }
     }
 
     val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
@@ -60,6 +79,12 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    packaging {
+        jniLibs {
+            excludes += "lib/x86/libsqlcipher.so"
         }
     }
 

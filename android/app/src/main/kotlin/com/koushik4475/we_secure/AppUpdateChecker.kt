@@ -21,8 +21,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class AppUpdateChecker(
     private val context: Context,
-    private val db: WeSecureDatabase? = null
+    private val dbProvider: (() -> WeSecureDatabase)? = null
 ) {
+
+    private val db: WeSecureDatabase? get() = dbProvider?.invoke()
 
     @Volatile
     private var cachedInfo: AppUpdateInfo? = null

@@ -131,6 +131,23 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 const Divider(height: 1),
+                Semantics(
+                  toggled:
+                      controller.watchCoverage?.backgroundSummariesEnabled ??
+                      false,
+                  label: 'Live Watch background summaries switch',
+                  child: SwitchListTile(
+                    title: const Text('Live Watch background summaries'),
+                    subtitle: const Text(
+                      'Record periodic local activity and traffic summaries while Live Watch is closed.',
+                    ),
+                    value:
+                        controller.watchCoverage?.backgroundSummariesEnabled ??
+                        false,
+                    onChanged: controller.setBackgroundWatchSummaries,
+                  ),
+                ),
+                const Divider(height: 1),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -346,6 +363,19 @@ class SettingsScreen extends StatelessWidget {
                 const Divider(height: 1),
                 Semantics(
                   button: true,
+                  label: 'Clear Live Watch history',
+                  child: ListTile(
+                    leading: const Icon(Icons.history_toggle_off_rounded),
+                    title: const Text('Clear Live Watch history'),
+                    subtitle: const Text(
+                      'Erases locally stored Live Watch activity and traffic summaries.',
+                    ),
+                    onTap: () => _confirmDeleteWatchHistory(context),
+                  ),
+                ),
+                const Divider(height: 1),
+                Semantics(
+                  button: true,
                   label: 'Delete all app data',
                   child: ListTile(
                     leading: Icon(
@@ -490,6 +520,37 @@ class SettingsScreen extends StatelessWidget {
       return 'Update available: ${updateInfo.latestVersion ?? 'New release'}';
     }
     return 'You are on the latest version';
+  }
+
+  Future<void> _confirmDeleteWatchHistory(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Clear Live Watch history?'),
+        content: const Text(
+          'This will erase locally stored Live Watch activity, hardware, and traffic summaries. Scan history and findings are kept.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await controller.deleteWatchHistory();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Live Watch history cleared.')),
+        );
+      }
+    }
   }
 
   Future<void> _confirmDeleteAllData(BuildContext context) async {

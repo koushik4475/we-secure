@@ -21,6 +21,8 @@ class AuditCoordinator private constructor(private val context: Application) {
         private const val NOTICE = 41
         private const val PREFS_GUARDIAN = "we_secure_guardian"
         private const val KEY_WATCH_ENABLED_AT_MS = "watch_enabled_at_ms"
+        private const val KEY_WATCH_NOTIFIED_PREFIX = "watch_notified_"
+        private const val WATCH_NOTICE_BASE = 100
         private val TWELVE_HOURS_MS = TimeUnit.HOURS.toMillis(12)
 
         @Volatile private var instance: AuditCoordinator? = null
@@ -42,6 +44,7 @@ class AuditCoordinator private constructor(private val context: Application) {
         }
     }
     val scanner by lazy { DeviceAuditScanner(context, db) }
+    private val liveWatchManager by lazy { LiveWatchManager.get(context, db) }
     val queue = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val manager by lazy { WorkManager.getInstance(context) }
@@ -60,8 +63,8 @@ class AuditCoordinator private constructor(private val context: Application) {
 
     init {
         queue.execute {
-            db.interrupted()
             runCatching {
+                db.interrupted()
                 if (db.isWatchEnabled()) {
                     if (getWatchEnabledAtMs() <= 0L) {
                         setWatchEnabledAtMs(System.currentTimeMillis())
@@ -247,6 +250,8 @@ class AuditCoordinator private constructor(private val context: Application) {
             lastTerminalProgress = null
 
             val failures = mutableListOf<Throwable>()
+            runCatching { liveWatchManager.deleteWatchHistory() }.onFailure { failures.add(it) }
+            runCatching { prefs.edit().clear().apply() }.onFailure { failures.add(it) }
             runCatching { setWatchEnabledAtMs(0L) }.onFailure { failures.add(it) }
             runCatching { db.setWatchEnabled(false) }.onFailure { failures.add(it) }
             runCatching { manager.cancelUniqueWork(WORK).result.get() }.onFailure { failures.add(it) }
@@ -277,6 +282,18 @@ class AuditCoordinator private constructor(private val context: Application) {
                 }
                 if (alerts.isNotEmpty()) {
                     notifyChange(alerts)
+                }
+                if (db.isLiveWatchSummariesEnabled() && !stop.get() && !suspended && !resetting) {
+                    val reviewCandidates = runCatching {
+                        liveWatchManager.refreshBackgroundSummaries()
+                    }.getOrDefault(emptyList())
+                    for ((pkg, utcDayMs) in reviewCandidates) {
+                        val key = "$KEY_WATCH_NOTIFIED_PREFIX$pkg"
+                        if (prefs.getLong(key, -1L) != utcDayMs) {
+                            prefs.edit().putLong(key, utcDayMs).apply()
+                            notifyLiveWatchReview(pkg)
+                        }
+                    }
                 }
             }
             return ok
@@ -362,6 +379,41 @@ class AuditCoordinator private constructor(private val context: Application) {
             .setAutoCancel(true)
             .build()
         try { notices.notify(NOTICE, message) } catch (_: SecurityException) { /* permission revoked */ }
+    }
+
+    @Synchronized
+    private fun notifyLiveWatchReview(packageName: String) {
+        if (!notices.areNotificationsEnabled() || suspended || resetting) return
+        ensureGuardianChannels()
+        val open = PendingIntent.getActivity(
+            context,
+            WATCH_NOTICE_BASE,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val discreet = runCatching { db.isDiscreetNotificationsEnabled() }.getOrDefault(true)
+        val privateText = if (discreet) {
+            "We-Secure found network activity to review."
+        } else {
+            "Review recent network activity for an app in Live Watch."
+        }
+        // Never expose app names or byte counts on the lock screen
+        val publicFallback = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("We-Secure")
+            .setContentText("We-Secure found network activity to review.")
+            .build()
+        val message = Notification.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("We-Secure")
+            .setContentText(privateText)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicFallback)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        val noticeId = WATCH_NOTICE_BASE + (packageName.hashCode() and 0x7FFF)
+        try { notices.notify(noticeId, message) } catch (_: SecurityException) { /* permission revoked */ }
     }
 }
 

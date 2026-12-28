@@ -9,10 +9,12 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onOpenResults,
+    this.onOpenLiveWatch,
   });
 
   final WeSecureController controller;
   final VoidCallback onOpenResults;
+  final VoidCallback? onOpenLiveWatch;
 
   @override
   Widget build(BuildContext context) {
@@ -344,6 +346,11 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
+            _LiveWatchShortcutCard(
+              controller: controller,
+              onOpenLiveWatch: onOpenLiveWatch,
+            ),
+            const SizedBox(height: 16),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(18),
@@ -397,6 +404,111 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveWatchShortcutCard extends StatelessWidget {
+  const _LiveWatchShortcutCard({
+    required this.controller,
+    required this.onOpenLiveWatch,
+  });
+
+  final WeSecureController controller;
+  final VoidCallback? onOpenLiveWatch;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final coverage = controller.watchCoverage;
+    final isPaused = !controller.isWatchVisible ||
+        coverage?.status == WatchStatusCode.paused ||
+        coverage?.visibleWatchRunning == false;
+    final statusBadge = isPaused ? 'Paused' : 'Active';
+
+    final coverageSummary = coverage == null
+        ? 'View recent app activity, USB/audio hardware, and traffic totals.'
+        : 'Usage Access: ${coverage.usageAccessGranted ? 'Granted' : 'Off'} • Last refresh: ${controller.lastRefreshAge}';
+
+    return Card(
+      child: InkWell(
+        onTap: onOpenLiveWatch,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.monitor_heart_outlined,
+                          size: 20,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Live Watch',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.secondaryContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        statusBadge,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                coverageSummary,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.tonal(
+                  onPressed: onOpenLiveWatch,
+                  child: const Text(
+                    'Open Live Watch',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

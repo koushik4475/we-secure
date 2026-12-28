@@ -4,8 +4,13 @@ import '../bridge/we_secure_api.g.dart';
 import '../state/we_secure_controller.dart';
 
 class PrivacyScreen extends StatefulWidget {
-  const PrivacyScreen({super.key, required this.controller});
+  const PrivacyScreen({
+    super.key,
+    required this.controller,
+    this.onOpenLiveWatch,
+  });
   final WeSecureController controller;
+  final VoidCallback? onOpenLiveWatch;
 
   @override
   State<PrivacyScreen> createState() => _PrivacyScreenState();
@@ -109,6 +114,33 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.onOpenLiveWatch != null) ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Live Watch',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Inspect recent app activity, USB/audio hardware, camera state, and data sent.',
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton.tonal(
+                          onPressed: widget.onOpenLiveWatch,
+                          child: const Text('Open Live Watch'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               const Text(
                 'Permission review',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),

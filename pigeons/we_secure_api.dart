@@ -34,6 +34,34 @@ enum FindingStatus {
   resolved,
 }
 
+enum WatchStatusCode {
+  available,
+  denied,
+  unsupported,
+  delayed,
+  partial,
+  paused,
+  error,
+}
+
+enum WatchClassification {
+  unknown,
+  history,
+  review,
+}
+
+enum WatchReviewAction {
+  markExpected,
+  dismiss,
+  reset,
+}
+
+enum WatchReviewState {
+  pending,
+  expectedMuted,
+  dismissed,
+}
+
 class ScanSummary {
   ScanSummary({
     required this.id,
@@ -281,6 +309,223 @@ class RecheckResult {
   FindingItem? updatedFinding;
 }
 
+class WatchCoverage {
+  WatchCoverage({
+    required this.usageAccessGranted,
+    required this.notificationsGranted,
+    required this.queryAllPackagesGranted,
+    required this.allFilesAccessGranted,
+    required this.cameraSignalSupported,
+    required this.micSignalSupported,
+    required this.usbSignalSupported,
+    required this.networkStatsSupported,
+    required this.visibleWatchRunning,
+    required this.backgroundSummariesEnabled,
+    this.lastRefreshMs,
+    required this.activeSensorsCount,
+    required this.cameraState,
+    required this.status,
+    required this.source,
+    required this.profileScope,
+    required this.observedAtMs,
+    this.gapReason,
+    required this.gaps,
+  });
+
+  bool usageAccessGranted;
+  bool notificationsGranted;
+  bool queryAllPackagesGranted;
+  bool allFilesAccessGranted;
+  bool cameraSignalSupported;
+  bool micSignalSupported;
+  bool usbSignalSupported;
+  bool networkStatsSupported;
+  bool visibleWatchRunning;
+  bool backgroundSummariesEnabled;
+  int? lastRefreshMs;
+  int activeSensorsCount;
+  String cameraState;
+  WatchStatusCode status;
+  String source;
+  String profileScope;
+  int observedAtMs;
+  String? gapReason;
+  List<String> gaps;
+}
+
+class WatchActivityItem {
+  WatchActivityItem({
+    required this.id,
+    required this.observedAtMs,
+    this.eventStartMs,
+    this.eventEndMs,
+    required this.category,
+    this.packageName,
+    this.appLabel,
+    required this.profileScope,
+    required this.source,
+    required this.signalType,
+    required this.summary,
+    required this.classification,
+    required this.reviewState,
+    this.bytes,
+    this.baselineMedianBytes,
+    this.sampleCount,
+    required this.status,
+    this.gapReason,
+    this.reviewedAtMs,
+  });
+
+  String id;
+  int observedAtMs;
+  int? eventStartMs;
+  int? eventEndMs;
+  /// One of: 'activity', 'service', 'hardware', 'file', 'traffic'
+  String category;
+  String? packageName;
+  String? appLabel;
+  String profileScope;
+  String source;
+  String signalType;
+  String summary;
+  WatchClassification classification;
+  WatchReviewState reviewState;
+  int? bytes;
+  int? baselineMedianBytes;
+  int? sampleCount;
+  WatchStatusCode status;
+  String? gapReason;
+  int? reviewedAtMs;
+}
+
+class WatchActivityPage {
+  WatchActivityPage({
+    required this.items,
+    this.nextCursorMs,
+    required this.hasMore,
+    required this.totalCount,
+    required this.status,
+    required this.source,
+    required this.profileScope,
+    required this.observedAtMs,
+    this.gapReason,
+  });
+
+  List<WatchActivityItem> items;
+  int? nextCursorMs;
+  bool hasMore;
+  int totalCount;
+  WatchStatusCode status;
+  String source;
+  String profileScope;
+  int observedAtMs;
+  String? gapReason;
+}
+
+class WatchTrafficAppSummary {
+  WatchTrafficAppSummary({
+    required this.packageName,
+    required this.appLabel,
+    required this.profileScope,
+    required this.networkType,
+    required this.txBytes,
+    required this.rxBytes,
+    required this.medianBytes,
+    required this.sampleCount,
+    required this.classification,
+    required this.reviewState,
+    required this.windowStartMs,
+    required this.windowEndMs,
+    required this.observedAtMs,
+    required this.source,
+    required this.status,
+    this.gapReason,
+    required this.explanation,
+  });
+
+  String packageName;
+  String appLabel;
+  String profileScope;
+  String networkType;
+  int txBytes;
+  int rxBytes;
+  int medianBytes;
+  int sampleCount;
+  WatchClassification classification;
+  WatchReviewState reviewState;
+  int windowStartMs;
+  int windowEndMs;
+  int observedAtMs;
+  String source;
+  WatchStatusCode status;
+  String? gapReason;
+  String explanation;
+}
+
+class WatchTrafficSummary {
+  WatchTrafficSummary({
+    required this.windowDays,
+    required this.windowStartMs,
+    required this.windowEndMs,
+    required this.totalTxBytes,
+    required this.totalRxBytes,
+    required this.reviewCount,
+    required this.apps,
+    required this.missingIntervals,
+    required this.status,
+    required this.source,
+    required this.profileScope,
+    required this.observedAtMs,
+    this.gapReason,
+  });
+
+  int windowDays;
+  int windowStartMs;
+  int windowEndMs;
+  int totalTxBytes;
+  int totalRxBytes;
+  int reviewCount;
+  List<WatchTrafficAppSummary> apps;
+  List<String> missingIntervals;
+  WatchStatusCode status;
+  String source;
+  String profileScope;
+  int observedAtMs;
+  String? gapReason;
+}
+
+class HardwareChangeEvent {
+  HardwareChangeEvent({
+    required this.timestampMs,
+    required this.sensorType,
+    required this.coarseType,
+    required this.direction,
+    required this.connected,
+    required this.isInitialInventory,
+    required this.source,
+    required this.profileScope,
+    required this.observedAtMs,
+    required this.status,
+    this.gapReason,
+    this.details,
+  });
+
+  int timestampMs;
+  /// One of: 'usb', 'audio', 'camera'
+  String sensorType;
+  String coarseType;
+  /// One of: 'input', 'output', 'input_output', 'unknown'
+  String direction;
+  bool connected;
+  bool isInitialInventory;
+  String source;
+  String profileScope;
+  int observedAtMs;
+  WatchStatusCode status;
+  String? gapReason;
+  String? details;
+}
+
 @HostApi()
 abstract class WeSecureHostApi {
   @async
@@ -384,10 +629,54 @@ abstract class WeSecureHostApi {
 
   @async
   void openInstallUnknownAppsSettings();
+
+  @async
+  WatchCoverage getCoverage();
+
+  @async
+  WatchActivityPage getActivityPage(
+    int? beforeMs,
+    int limit,
+    String? categoryFilter,
+    WatchClassification? classificationFilter,
+    String? packageNameFilter,
+  );
+
+  @async
+  WatchTrafficSummary getTrafficSummary(int windowDays);
+
+  @async
+  WatchCoverage startVisibleWatch();
+
+  @async
+  WatchCoverage stopVisibleWatch();
+
+  @async
+  void reviewWatchTraffic(
+    String packageName,
+    String networkType,
+    WatchReviewAction action,
+  );
+
+  @async
+  void deleteWatchHistory();
+
+  @async
+  bool setBackgroundWatchSummaries(bool enabled);
+
+  @async
+  bool openUsageAccessSettings();
+
+  @async
+  bool openPrivacyDashboard();
+
+  @async
+  bool openAppDataUsage(String packageName);
 }
 
 @EventChannelApi()
 abstract class WeSecureScanEvents {
   ScanProgressEvent streamProgress();
   UpdateInstallProgress streamUpdateProgress();
+  HardwareChangeEvent streamHardwareChanges();
 }

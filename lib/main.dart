@@ -4,6 +4,7 @@ import 'screens/apps_screen.dart';
 import 'screens/alerts_screen.dart';
 import 'screens/first_run_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/live_watch_screen.dart';
 import 'screens/privacy_screen.dart';
 import 'screens/results_screen.dart';
 import 'screens/scan_progress_screen.dart';
@@ -133,6 +134,17 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
     setState(() => _selectedIndex.value = 0);
   }
 
+  void _openLiveWatch() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LiveWatchScreen(
+          controller: widget.controller,
+          onQuickLeave: _quickLeave,
+        ),
+      ),
+    );
+  }
+
   static const _titles = [
     'We-Secure',
     'Privacy',
@@ -146,6 +158,7 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
     final pages = [
       HomeScreen(
         controller: widget.controller,
+        onOpenLiveWatch: _openLiveWatch,
         onOpenResults: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => Scaffold(
@@ -164,7 +177,10 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
           ),
         ),
       ),
-      PrivacyScreen(controller: widget.controller),
+      PrivacyScreen(
+        controller: widget.controller,
+        onOpenLiveWatch: _openLiveWatch,
+      ),
       AppsScreen(controller: widget.controller),
       AlertsScreen(controller: widget.controller),
       SettingsScreen(

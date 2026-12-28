@@ -53,6 +53,34 @@ enum FindingStatus {
   resolved,
 }
 
+enum WatchStatusCode {
+  available,
+  denied,
+  unsupported,
+  delayed,
+  partial,
+  paused,
+  error,
+}
+
+enum WatchClassification {
+  unknown,
+  history,
+  review,
+}
+
+enum WatchReviewAction {
+  markExpected,
+  dismiss,
+  reset,
+}
+
+enum WatchReviewState {
+  pending,
+  expectedMuted,
+  dismissed,
+}
+
 class ScanSummary {
   ScanSummary({
     required this.id,
@@ -879,6 +907,670 @@ class RecheckResult {
 ;
 }
 
+class WatchCoverage {
+  WatchCoverage({
+    required this.usageAccessGranted,
+    required this.notificationsGranted,
+    required this.queryAllPackagesGranted,
+    required this.allFilesAccessGranted,
+    required this.cameraSignalSupported,
+    required this.micSignalSupported,
+    required this.usbSignalSupported,
+    required this.networkStatsSupported,
+    required this.visibleWatchRunning,
+    required this.backgroundSummariesEnabled,
+    this.lastRefreshMs,
+    required this.activeSensorsCount,
+    required this.cameraState,
+    required this.status,
+    required this.source,
+    required this.profileScope,
+    required this.observedAtMs,
+    this.gapReason,
+    required this.gaps,
+  });
+
+  bool usageAccessGranted;
+
+  bool notificationsGranted;
+
+  bool queryAllPackagesGranted;
+
+  bool allFilesAccessGranted;
+
+  bool cameraSignalSupported;
+
+  bool micSignalSupported;
+
+  bool usbSignalSupported;
+
+  bool networkStatsSupported;
+
+  bool visibleWatchRunning;
+
+  bool backgroundSummariesEnabled;
+
+  int? lastRefreshMs;
+
+  int activeSensorsCount;
+
+  String cameraState;
+
+  WatchStatusCode status;
+
+  String source;
+
+  String profileScope;
+
+  int observedAtMs;
+
+  String? gapReason;
+
+  List<String> gaps;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      usageAccessGranted,
+      notificationsGranted,
+      queryAllPackagesGranted,
+      allFilesAccessGranted,
+      cameraSignalSupported,
+      micSignalSupported,
+      usbSignalSupported,
+      networkStatsSupported,
+      visibleWatchRunning,
+      backgroundSummariesEnabled,
+      lastRefreshMs,
+      activeSensorsCount,
+      cameraState,
+      status,
+      source,
+      profileScope,
+      observedAtMs,
+      gapReason,
+      gaps,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static WatchCoverage decode(Object result) {
+    result as List<Object?>;
+    return WatchCoverage(
+      usageAccessGranted: result[0]! as bool,
+      notificationsGranted: result[1]! as bool,
+      queryAllPackagesGranted: result[2]! as bool,
+      allFilesAccessGranted: result[3]! as bool,
+      cameraSignalSupported: result[4]! as bool,
+      micSignalSupported: result[5]! as bool,
+      usbSignalSupported: result[6]! as bool,
+      networkStatsSupported: result[7]! as bool,
+      visibleWatchRunning: result[8]! as bool,
+      backgroundSummariesEnabled: result[9]! as bool,
+      lastRefreshMs: result[10] as int?,
+      activeSensorsCount: result[11]! as int,
+      cameraState: result[12]! as String,
+      status: result[13]! as WatchStatusCode,
+      source: result[14]! as String,
+      profileScope: result[15]! as String,
+      observedAtMs: result[16]! as int,
+      gapReason: result[17] as String?,
+      gaps: (result[18] as List<Object?>?)!.cast<String>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! WatchCoverage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
+class WatchActivityItem {
+  WatchActivityItem({
+    required this.id,
+    required this.observedAtMs,
+    this.eventStartMs,
+    this.eventEndMs,
+    required this.category,
+    this.packageName,
+    this.appLabel,
+    required this.profileScope,
+    required this.source,
+    required this.signalType,
+    required this.summary,
+    required this.classification,
+    required this.reviewState,
+    this.bytes,
+    this.baselineMedianBytes,
+    this.sampleCount,
+    required this.status,
+    this.gapReason,
+    this.reviewedAtMs,
+  });
+
+  String id;
+
+  int observedAtMs;
+
+  int? eventStartMs;
+
+  int? eventEndMs;
+
+  /// One of: 'activity', 'service', 'hardware', 'file', 'traffic'
+  String category;
+
+  String? packageName;
+
+  String? appLabel;
+
+  String profileScope;
+
+  String source;
+
+  String signalType;
+
+  String summary;
+
+  WatchClassification classification;
+
+  WatchReviewState reviewState;
+
+  int? bytes;
+
+  int? baselineMedianBytes;
+
+  int? sampleCount;
+
+  WatchStatusCode status;
+
+  String? gapReason;
+
+  int? reviewedAtMs;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      id,
+      observedAtMs,
+      eventStartMs,
+      eventEndMs,
+      category,
+      packageName,
+      appLabel,
+      profileScope,
+      source,
+      signalType,
+      summary,
+      classification,
+      reviewState,
+      bytes,
+      baselineMedianBytes,
+      sampleCount,
+      status,
+      gapReason,
+      reviewedAtMs,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static WatchActivityItem decode(Object result) {
+    result as List<Object?>;
+    return WatchActivityItem(
+      id: result[0]! as String,
+      observedAtMs: result[1]! as int,
+      eventStartMs: result[2] as int?,
+      eventEndMs: result[3] as int?,
+      category: result[4]! as String,
+      packageName: result[5] as String?,
+      appLabel: result[6] as String?,
+      profileScope: result[7]! as String,
+      source: result[8]! as String,
+      signalType: result[9]! as String,
+      summary: result[10]! as String,
+      classification: result[11]! as WatchClassification,
+      reviewState: result[12]! as WatchReviewState,
+      bytes: result[13] as int?,
+      baselineMedianBytes: result[14] as int?,
+      sampleCount: result[15] as int?,
+      status: result[16]! as WatchStatusCode,
+      gapReason: result[17] as String?,
+      reviewedAtMs: result[18] as int?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! WatchActivityItem || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
+class WatchActivityPage {
+  WatchActivityPage({
+    required this.items,
+    this.nextCursorMs,
+    required this.hasMore,
+    required this.totalCount,
+    required this.status,
+    required this.source,
+    required this.profileScope,
+    required this.observedAtMs,
+    this.gapReason,
+  });
+
+  List<WatchActivityItem> items;
+
+  int? nextCursorMs;
+
+  bool hasMore;
+
+  int totalCount;
+
+  WatchStatusCode status;
+
+  String source;
+
+  String profileScope;
+
+  int observedAtMs;
+
+  String? gapReason;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      items,
+      nextCursorMs,
+      hasMore,
+      totalCount,
+      status,
+      source,
+      profileScope,
+      observedAtMs,
+      gapReason,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static WatchActivityPage decode(Object result) {
+    result as List<Object?>;
+    return WatchActivityPage(
+      items: (result[0] as List<Object?>?)!.cast<WatchActivityItem>(),
+      nextCursorMs: result[1] as int?,
+      hasMore: result[2]! as bool,
+      totalCount: result[3]! as int,
+      status: result[4]! as WatchStatusCode,
+      source: result[5]! as String,
+      profileScope: result[6]! as String,
+      observedAtMs: result[7]! as int,
+      gapReason: result[8] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! WatchActivityPage || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
+class WatchTrafficAppSummary {
+  WatchTrafficAppSummary({
+    required this.packageName,
+    required this.appLabel,
+    required this.profileScope,
+    required this.networkType,
+    required this.txBytes,
+    required this.rxBytes,
+    required this.medianBytes,
+    required this.sampleCount,
+    required this.classification,
+    required this.reviewState,
+    required this.windowStartMs,
+    required this.windowEndMs,
+    required this.observedAtMs,
+    required this.source,
+    required this.status,
+    this.gapReason,
+    required this.explanation,
+  });
+
+  String packageName;
+
+  String appLabel;
+
+  String profileScope;
+
+  String networkType;
+
+  int txBytes;
+
+  int rxBytes;
+
+  int medianBytes;
+
+  int sampleCount;
+
+  WatchClassification classification;
+
+  WatchReviewState reviewState;
+
+  int windowStartMs;
+
+  int windowEndMs;
+
+  int observedAtMs;
+
+  String source;
+
+  WatchStatusCode status;
+
+  String? gapReason;
+
+  String explanation;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      packageName,
+      appLabel,
+      profileScope,
+      networkType,
+      txBytes,
+      rxBytes,
+      medianBytes,
+      sampleCount,
+      classification,
+      reviewState,
+      windowStartMs,
+      windowEndMs,
+      observedAtMs,
+      source,
+      status,
+      gapReason,
+      explanation,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static WatchTrafficAppSummary decode(Object result) {
+    result as List<Object?>;
+    return WatchTrafficAppSummary(
+      packageName: result[0]! as String,
+      appLabel: result[1]! as String,
+      profileScope: result[2]! as String,
+      networkType: result[3]! as String,
+      txBytes: result[4]! as int,
+      rxBytes: result[5]! as int,
+      medianBytes: result[6]! as int,
+      sampleCount: result[7]! as int,
+      classification: result[8]! as WatchClassification,
+      reviewState: result[9]! as WatchReviewState,
+      windowStartMs: result[10]! as int,
+      windowEndMs: result[11]! as int,
+      observedAtMs: result[12]! as int,
+      source: result[13]! as String,
+      status: result[14]! as WatchStatusCode,
+      gapReason: result[15] as String?,
+      explanation: result[16]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! WatchTrafficAppSummary || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
+class WatchTrafficSummary {
+  WatchTrafficSummary({
+    required this.windowDays,
+    required this.windowStartMs,
+    required this.windowEndMs,
+    required this.totalTxBytes,
+    required this.totalRxBytes,
+    required this.reviewCount,
+    required this.apps,
+    required this.missingIntervals,
+    required this.status,
+    required this.source,
+    required this.profileScope,
+    required this.observedAtMs,
+    this.gapReason,
+  });
+
+  int windowDays;
+
+  int windowStartMs;
+
+  int windowEndMs;
+
+  int totalTxBytes;
+
+  int totalRxBytes;
+
+  int reviewCount;
+
+  List<WatchTrafficAppSummary> apps;
+
+  List<String> missingIntervals;
+
+  WatchStatusCode status;
+
+  String source;
+
+  String profileScope;
+
+  int observedAtMs;
+
+  String? gapReason;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      windowDays,
+      windowStartMs,
+      windowEndMs,
+      totalTxBytes,
+      totalRxBytes,
+      reviewCount,
+      apps,
+      missingIntervals,
+      status,
+      source,
+      profileScope,
+      observedAtMs,
+      gapReason,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static WatchTrafficSummary decode(Object result) {
+    result as List<Object?>;
+    return WatchTrafficSummary(
+      windowDays: result[0]! as int,
+      windowStartMs: result[1]! as int,
+      windowEndMs: result[2]! as int,
+      totalTxBytes: result[3]! as int,
+      totalRxBytes: result[4]! as int,
+      reviewCount: result[5]! as int,
+      apps: (result[6] as List<Object?>?)!.cast<WatchTrafficAppSummary>(),
+      missingIntervals: (result[7] as List<Object?>?)!.cast<String>(),
+      status: result[8]! as WatchStatusCode,
+      source: result[9]! as String,
+      profileScope: result[10]! as String,
+      observedAtMs: result[11]! as int,
+      gapReason: result[12] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! WatchTrafficSummary || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
+class HardwareChangeEvent {
+  HardwareChangeEvent({
+    required this.timestampMs,
+    required this.sensorType,
+    required this.coarseType,
+    required this.direction,
+    required this.connected,
+    required this.isInitialInventory,
+    required this.source,
+    required this.profileScope,
+    required this.observedAtMs,
+    required this.status,
+    this.gapReason,
+    this.details,
+  });
+
+  int timestampMs;
+
+  /// One of: 'usb', 'audio', 'camera'
+  String sensorType;
+
+  String coarseType;
+
+  /// One of: 'input', 'output', 'input_output', 'unknown'
+  String direction;
+
+  bool connected;
+
+  bool isInitialInventory;
+
+  String source;
+
+  String profileScope;
+
+  int observedAtMs;
+
+  WatchStatusCode status;
+
+  String? gapReason;
+
+  String? details;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      timestampMs,
+      sensorType,
+      coarseType,
+      direction,
+      connected,
+      isInitialInventory,
+      source,
+      profileScope,
+      observedAtMs,
+      status,
+      gapReason,
+      details,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static HardwareChangeEvent decode(Object result) {
+    result as List<Object?>;
+    return HardwareChangeEvent(
+      timestampMs: result[0]! as int,
+      sensorType: result[1]! as String,
+      coarseType: result[2]! as String,
+      direction: result[3]! as String,
+      connected: result[4]! as bool,
+      isInitialInventory: result[5]! as bool,
+      source: result[6]! as String,
+      profileScope: result[7]! as String,
+      observedAtMs: result[8]! as int,
+      status: result[9]! as WatchStatusCode,
+      gapReason: result[10] as String?,
+      details: result[11] as String?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! HardwareChangeEvent || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(encode(), other.encode());
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => Object.hashAll(_toList())
+;
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -899,35 +1591,65 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is FindingStatus) {
       buffer.putUint8(132);
       writeValue(buffer, value.index);
-    }    else if (value is ScanSummary) {
+    }    else if (value is WatchStatusCode) {
       buffer.putUint8(133);
-      writeValue(buffer, value.encode());
-    }    else if (value is ScanProgressEvent) {
+      writeValue(buffer, value.index);
+    }    else if (value is WatchClassification) {
       buffer.putUint8(134);
-      writeValue(buffer, value.encode());
-    }    else if (value is FindingItem) {
+      writeValue(buffer, value.index);
+    }    else if (value is WatchReviewAction) {
       buffer.putUint8(135);
-      writeValue(buffer, value.encode());
-    }    else if (value is AuditedApp) {
+      writeValue(buffer, value.index);
+    }    else if (value is WatchReviewState) {
       buffer.putUint8(136);
-      writeValue(buffer, value.encode());
-    }    else if (value is TrustedApp) {
+      writeValue(buffer, value.index);
+    }    else if (value is ScanSummary) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    }    else if (value is WatchStatus) {
+    }    else if (value is ScanProgressEvent) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    }    else if (value is PermissionStatusSummary) {
+    }    else if (value is FindingItem) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    }    else if (value is AppUpdateInfo) {
+    }    else if (value is AuditedApp) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    }    else if (value is UpdateInstallProgress) {
+    }    else if (value is TrustedApp) {
       buffer.putUint8(141);
       writeValue(buffer, value.encode());
-    }    else if (value is RecheckResult) {
+    }    else if (value is WatchStatus) {
       buffer.putUint8(142);
+      writeValue(buffer, value.encode());
+    }    else if (value is PermissionStatusSummary) {
+      buffer.putUint8(143);
+      writeValue(buffer, value.encode());
+    }    else if (value is AppUpdateInfo) {
+      buffer.putUint8(144);
+      writeValue(buffer, value.encode());
+    }    else if (value is UpdateInstallProgress) {
+      buffer.putUint8(145);
+      writeValue(buffer, value.encode());
+    }    else if (value is RecheckResult) {
+      buffer.putUint8(146);
+      writeValue(buffer, value.encode());
+    }    else if (value is WatchCoverage) {
+      buffer.putUint8(147);
+      writeValue(buffer, value.encode());
+    }    else if (value is WatchActivityItem) {
+      buffer.putUint8(148);
+      writeValue(buffer, value.encode());
+    }    else if (value is WatchActivityPage) {
+      buffer.putUint8(149);
+      writeValue(buffer, value.encode());
+    }    else if (value is WatchTrafficAppSummary) {
+      buffer.putUint8(150);
+      writeValue(buffer, value.encode());
+    }    else if (value is WatchTrafficSummary) {
+      buffer.putUint8(151);
+      writeValue(buffer, value.encode());
+    }    else if (value is HardwareChangeEvent) {
+      buffer.putUint8(152);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -950,25 +1672,49 @@ class _PigeonCodec extends StandardMessageCodec {
         final int? value = readValue(buffer) as int?;
         return value == null ? null : FindingStatus.values[value];
       case 133: 
-        return ScanSummary.decode(readValue(buffer)!);
+        final int? value = readValue(buffer) as int?;
+        return value == null ? null : WatchStatusCode.values[value];
       case 134: 
-        return ScanProgressEvent.decode(readValue(buffer)!);
+        final int? value = readValue(buffer) as int?;
+        return value == null ? null : WatchClassification.values[value];
       case 135: 
-        return FindingItem.decode(readValue(buffer)!);
+        final int? value = readValue(buffer) as int?;
+        return value == null ? null : WatchReviewAction.values[value];
       case 136: 
-        return AuditedApp.decode(readValue(buffer)!);
+        final int? value = readValue(buffer) as int?;
+        return value == null ? null : WatchReviewState.values[value];
       case 137: 
-        return TrustedApp.decode(readValue(buffer)!);
+        return ScanSummary.decode(readValue(buffer)!);
       case 138: 
-        return WatchStatus.decode(readValue(buffer)!);
+        return ScanProgressEvent.decode(readValue(buffer)!);
       case 139: 
-        return PermissionStatusSummary.decode(readValue(buffer)!);
+        return FindingItem.decode(readValue(buffer)!);
       case 140: 
-        return AppUpdateInfo.decode(readValue(buffer)!);
+        return AuditedApp.decode(readValue(buffer)!);
       case 141: 
-        return UpdateInstallProgress.decode(readValue(buffer)!);
+        return TrustedApp.decode(readValue(buffer)!);
       case 142: 
+        return WatchStatus.decode(readValue(buffer)!);
+      case 143: 
+        return PermissionStatusSummary.decode(readValue(buffer)!);
+      case 144: 
+        return AppUpdateInfo.decode(readValue(buffer)!);
+      case 145: 
+        return UpdateInstallProgress.decode(readValue(buffer)!);
+      case 146: 
         return RecheckResult.decode(readValue(buffer)!);
+      case 147: 
+        return WatchCoverage.decode(readValue(buffer)!);
+      case 148: 
+        return WatchActivityItem.decode(readValue(buffer)!);
+      case 149: 
+        return WatchActivityPage.decode(readValue(buffer)!);
+      case 150: 
+        return WatchTrafficAppSummary.decode(readValue(buffer)!);
+      case 151: 
+        return WatchTrafficSummary.decode(readValue(buffer)!);
+      case 152: 
+        return HardwareChangeEvent.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -1856,6 +2602,304 @@ class WeSecureHostApi {
       return;
     }
   }
+
+  Future<WatchCoverage> getCoverage() async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getCoverage$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as WatchCoverage?)!;
+    }
+  }
+
+  Future<WatchActivityPage> getActivityPage(int? beforeMs, int limit, String? categoryFilter, WatchClassification? classificationFilter, String? packageNameFilter) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getActivityPage$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[beforeMs, limit, categoryFilter, classificationFilter, packageNameFilter]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as WatchActivityPage?)!;
+    }
+  }
+
+  Future<WatchTrafficSummary> getTrafficSummary(int windowDays) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.getTrafficSummary$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[windowDays]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as WatchTrafficSummary?)!;
+    }
+  }
+
+  Future<WatchCoverage> startVisibleWatch() async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.startVisibleWatch$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as WatchCoverage?)!;
+    }
+  }
+
+  Future<WatchCoverage> stopVisibleWatch() async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.stopVisibleWatch$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as WatchCoverage?)!;
+    }
+  }
+
+  Future<void> reviewWatchTraffic(String packageName, String networkType, WatchReviewAction action) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.reviewWatchTraffic$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[packageName, networkType, action]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else {
+      return;
+    }
+  }
+
+  Future<void> deleteWatchHistory() async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.deleteWatchHistory$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else {
+      return;
+    }
+  }
+
+  Future<bool> setBackgroundWatchSummaries(bool enabled) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.setBackgroundWatchSummaries$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[enabled]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as bool?)!;
+    }
+  }
+
+  Future<bool> openUsageAccessSettings() async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.openUsageAccessSettings$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as bool?)!;
+    }
+  }
+
+  Future<bool> openPrivacyDashboard() async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.openPrivacyDashboard$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as bool?)!;
+    }
+  }
+
+  Future<bool> openAppDataUsage(String packageName) async {
+    final String pigeonVar_channelName = 'dev.flutter.pigeon.we_secure.WeSecureHostApi.openAppDataUsage$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[packageName]);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as bool?)!;
+    }
+  }
 }
 
 Stream<ScanProgressEvent> streamProgress( {String instanceName = ''}) {
@@ -1877,6 +2921,17 @@ Stream<UpdateInstallProgress> streamUpdateProgress( {String instanceName = ''}) 
       EventChannel('dev.flutter.pigeon.we_secure.WeSecureScanEvents.streamUpdateProgress$instanceName', pigeonMethodCodec);
   return streamUpdateProgressChannel.receiveBroadcastStream().map((dynamic event) {
     return event as UpdateInstallProgress;
+  });
+}
+    
+Stream<HardwareChangeEvent> streamHardwareChanges( {String instanceName = ''}) {
+  if (instanceName.isNotEmpty) {
+    instanceName = '.$instanceName';
+  }
+  final EventChannel streamHardwareChangesChannel =
+      EventChannel('dev.flutter.pigeon.we_secure.WeSecureScanEvents.streamHardwareChanges$instanceName', pigeonMethodCodec);
+  return streamHardwareChangesChannel.receiveBroadcastStream().map((dynamic event) {
+    return event as HardwareChangeEvent;
   });
 }
     

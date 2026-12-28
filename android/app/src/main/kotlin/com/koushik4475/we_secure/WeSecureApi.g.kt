@@ -126,6 +126,58 @@ enum class FindingStatus(val raw: Int) {
   }
 }
 
+enum class WatchStatusCode(val raw: Int) {
+  AVAILABLE(0),
+  DENIED(1),
+  UNSUPPORTED(2),
+  DELAYED(3),
+  PARTIAL(4),
+  PAUSED(5),
+  ERROR(6);
+
+  companion object {
+    fun ofRaw(raw: Int): WatchStatusCode? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
+enum class WatchClassification(val raw: Int) {
+  UNKNOWN(0),
+  HISTORY(1),
+  REVIEW(2);
+
+  companion object {
+    fun ofRaw(raw: Int): WatchClassification? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
+enum class WatchReviewAction(val raw: Int) {
+  MARK_EXPECTED(0),
+  DISMISS(1),
+  RESET(2);
+
+  companion object {
+    fun ofRaw(raw: Int): WatchReviewAction? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
+enum class WatchReviewState(val raw: Int) {
+  PENDING(0),
+  EXPECTED_MUTED(1),
+  DISMISSED(2);
+
+  companion object {
+    fun ofRaw(raw: Int): WatchReviewState? {
+      return values().firstOrNull { it.raw == raw }
+    }
+  }
+}
+
 /** Generated class from Pigeon that represents data sent in messages. */
 data class ScanSummary (
   val id: String,
@@ -655,6 +707,426 @@ data class RecheckResult (
 
   override fun hashCode(): Int = toList().hashCode()
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class WatchCoverage (
+  val usageAccessGranted: Boolean,
+  val notificationsGranted: Boolean,
+  val queryAllPackagesGranted: Boolean,
+  val allFilesAccessGranted: Boolean,
+  val cameraSignalSupported: Boolean,
+  val micSignalSupported: Boolean,
+  val usbSignalSupported: Boolean,
+  val networkStatsSupported: Boolean,
+  val visibleWatchRunning: Boolean,
+  val backgroundSummariesEnabled: Boolean,
+  val lastRefreshMs: Long? = null,
+  val activeSensorsCount: Long,
+  val cameraState: String,
+  val status: WatchStatusCode,
+  val source: String,
+  val profileScope: String,
+  val observedAtMs: Long,
+  val gapReason: String? = null,
+  val gaps: List<String>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WatchCoverage {
+      val usageAccessGranted = pigeonVar_list[0] as Boolean
+      val notificationsGranted = pigeonVar_list[1] as Boolean
+      val queryAllPackagesGranted = pigeonVar_list[2] as Boolean
+      val allFilesAccessGranted = pigeonVar_list[3] as Boolean
+      val cameraSignalSupported = pigeonVar_list[4] as Boolean
+      val micSignalSupported = pigeonVar_list[5] as Boolean
+      val usbSignalSupported = pigeonVar_list[6] as Boolean
+      val networkStatsSupported = pigeonVar_list[7] as Boolean
+      val visibleWatchRunning = pigeonVar_list[8] as Boolean
+      val backgroundSummariesEnabled = pigeonVar_list[9] as Boolean
+      val lastRefreshMs = pigeonVar_list[10] as Long?
+      val activeSensorsCount = pigeonVar_list[11] as Long
+      val cameraState = pigeonVar_list[12] as String
+      val status = pigeonVar_list[13] as WatchStatusCode
+      val source = pigeonVar_list[14] as String
+      val profileScope = pigeonVar_list[15] as String
+      val observedAtMs = pigeonVar_list[16] as Long
+      val gapReason = pigeonVar_list[17] as String?
+      val gaps = pigeonVar_list[18] as List<String>
+      return WatchCoverage(usageAccessGranted, notificationsGranted, queryAllPackagesGranted, allFilesAccessGranted, cameraSignalSupported, micSignalSupported, usbSignalSupported, networkStatsSupported, visibleWatchRunning, backgroundSummariesEnabled, lastRefreshMs, activeSensorsCount, cameraState, status, source, profileScope, observedAtMs, gapReason, gaps)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      usageAccessGranted,
+      notificationsGranted,
+      queryAllPackagesGranted,
+      allFilesAccessGranted,
+      cameraSignalSupported,
+      micSignalSupported,
+      usbSignalSupported,
+      networkStatsSupported,
+      visibleWatchRunning,
+      backgroundSummariesEnabled,
+      lastRefreshMs,
+      activeSensorsCount,
+      cameraState,
+      status,
+      source,
+      profileScope,
+      observedAtMs,
+      gapReason,
+      gaps,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is WatchCoverage) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return WeSecureApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class WatchActivityItem (
+  val id: String,
+  val observedAtMs: Long,
+  val eventStartMs: Long? = null,
+  val eventEndMs: Long? = null,
+  /** One of: 'activity', 'service', 'hardware', 'file', 'traffic' */
+  val category: String,
+  val packageName: String? = null,
+  val appLabel: String? = null,
+  val profileScope: String,
+  val source: String,
+  val signalType: String,
+  val summary: String,
+  val classification: WatchClassification,
+  val reviewState: WatchReviewState,
+  val bytes: Long? = null,
+  val baselineMedianBytes: Long? = null,
+  val sampleCount: Long? = null,
+  val status: WatchStatusCode,
+  val gapReason: String? = null,
+  val reviewedAtMs: Long? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WatchActivityItem {
+      val id = pigeonVar_list[0] as String
+      val observedAtMs = pigeonVar_list[1] as Long
+      val eventStartMs = pigeonVar_list[2] as Long?
+      val eventEndMs = pigeonVar_list[3] as Long?
+      val category = pigeonVar_list[4] as String
+      val packageName = pigeonVar_list[5] as String?
+      val appLabel = pigeonVar_list[6] as String?
+      val profileScope = pigeonVar_list[7] as String
+      val source = pigeonVar_list[8] as String
+      val signalType = pigeonVar_list[9] as String
+      val summary = pigeonVar_list[10] as String
+      val classification = pigeonVar_list[11] as WatchClassification
+      val reviewState = pigeonVar_list[12] as WatchReviewState
+      val bytes = pigeonVar_list[13] as Long?
+      val baselineMedianBytes = pigeonVar_list[14] as Long?
+      val sampleCount = pigeonVar_list[15] as Long?
+      val status = pigeonVar_list[16] as WatchStatusCode
+      val gapReason = pigeonVar_list[17] as String?
+      val reviewedAtMs = pigeonVar_list[18] as Long?
+      return WatchActivityItem(id, observedAtMs, eventStartMs, eventEndMs, category, packageName, appLabel, profileScope, source, signalType, summary, classification, reviewState, bytes, baselineMedianBytes, sampleCount, status, gapReason, reviewedAtMs)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      id,
+      observedAtMs,
+      eventStartMs,
+      eventEndMs,
+      category,
+      packageName,
+      appLabel,
+      profileScope,
+      source,
+      signalType,
+      summary,
+      classification,
+      reviewState,
+      bytes,
+      baselineMedianBytes,
+      sampleCount,
+      status,
+      gapReason,
+      reviewedAtMs,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is WatchActivityItem) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return WeSecureApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class WatchActivityPage (
+  val items: List<WatchActivityItem>,
+  val nextCursorMs: Long? = null,
+  val hasMore: Boolean,
+  val totalCount: Long,
+  val status: WatchStatusCode,
+  val source: String,
+  val profileScope: String,
+  val observedAtMs: Long,
+  val gapReason: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WatchActivityPage {
+      val items = pigeonVar_list[0] as List<WatchActivityItem>
+      val nextCursorMs = pigeonVar_list[1] as Long?
+      val hasMore = pigeonVar_list[2] as Boolean
+      val totalCount = pigeonVar_list[3] as Long
+      val status = pigeonVar_list[4] as WatchStatusCode
+      val source = pigeonVar_list[5] as String
+      val profileScope = pigeonVar_list[6] as String
+      val observedAtMs = pigeonVar_list[7] as Long
+      val gapReason = pigeonVar_list[8] as String?
+      return WatchActivityPage(items, nextCursorMs, hasMore, totalCount, status, source, profileScope, observedAtMs, gapReason)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      items,
+      nextCursorMs,
+      hasMore,
+      totalCount,
+      status,
+      source,
+      profileScope,
+      observedAtMs,
+      gapReason,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is WatchActivityPage) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return WeSecureApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class WatchTrafficAppSummary (
+  val packageName: String,
+  val appLabel: String,
+  val profileScope: String,
+  val networkType: String,
+  val txBytes: Long,
+  val rxBytes: Long,
+  val medianBytes: Long,
+  val sampleCount: Long,
+  val classification: WatchClassification,
+  val reviewState: WatchReviewState,
+  val windowStartMs: Long,
+  val windowEndMs: Long,
+  val observedAtMs: Long,
+  val source: String,
+  val status: WatchStatusCode,
+  val gapReason: String? = null,
+  val explanation: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WatchTrafficAppSummary {
+      val packageName = pigeonVar_list[0] as String
+      val appLabel = pigeonVar_list[1] as String
+      val profileScope = pigeonVar_list[2] as String
+      val networkType = pigeonVar_list[3] as String
+      val txBytes = pigeonVar_list[4] as Long
+      val rxBytes = pigeonVar_list[5] as Long
+      val medianBytes = pigeonVar_list[6] as Long
+      val sampleCount = pigeonVar_list[7] as Long
+      val classification = pigeonVar_list[8] as WatchClassification
+      val reviewState = pigeonVar_list[9] as WatchReviewState
+      val windowStartMs = pigeonVar_list[10] as Long
+      val windowEndMs = pigeonVar_list[11] as Long
+      val observedAtMs = pigeonVar_list[12] as Long
+      val source = pigeonVar_list[13] as String
+      val status = pigeonVar_list[14] as WatchStatusCode
+      val gapReason = pigeonVar_list[15] as String?
+      val explanation = pigeonVar_list[16] as String
+      return WatchTrafficAppSummary(packageName, appLabel, profileScope, networkType, txBytes, rxBytes, medianBytes, sampleCount, classification, reviewState, windowStartMs, windowEndMs, observedAtMs, source, status, gapReason, explanation)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      packageName,
+      appLabel,
+      profileScope,
+      networkType,
+      txBytes,
+      rxBytes,
+      medianBytes,
+      sampleCount,
+      classification,
+      reviewState,
+      windowStartMs,
+      windowEndMs,
+      observedAtMs,
+      source,
+      status,
+      gapReason,
+      explanation,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is WatchTrafficAppSummary) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return WeSecureApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class WatchTrafficSummary (
+  val windowDays: Long,
+  val windowStartMs: Long,
+  val windowEndMs: Long,
+  val totalTxBytes: Long,
+  val totalRxBytes: Long,
+  val reviewCount: Long,
+  val apps: List<WatchTrafficAppSummary>,
+  val missingIntervals: List<String>,
+  val status: WatchStatusCode,
+  val source: String,
+  val profileScope: String,
+  val observedAtMs: Long,
+  val gapReason: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): WatchTrafficSummary {
+      val windowDays = pigeonVar_list[0] as Long
+      val windowStartMs = pigeonVar_list[1] as Long
+      val windowEndMs = pigeonVar_list[2] as Long
+      val totalTxBytes = pigeonVar_list[3] as Long
+      val totalRxBytes = pigeonVar_list[4] as Long
+      val reviewCount = pigeonVar_list[5] as Long
+      val apps = pigeonVar_list[6] as List<WatchTrafficAppSummary>
+      val missingIntervals = pigeonVar_list[7] as List<String>
+      val status = pigeonVar_list[8] as WatchStatusCode
+      val source = pigeonVar_list[9] as String
+      val profileScope = pigeonVar_list[10] as String
+      val observedAtMs = pigeonVar_list[11] as Long
+      val gapReason = pigeonVar_list[12] as String?
+      return WatchTrafficSummary(windowDays, windowStartMs, windowEndMs, totalTxBytes, totalRxBytes, reviewCount, apps, missingIntervals, status, source, profileScope, observedAtMs, gapReason)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      windowDays,
+      windowStartMs,
+      windowEndMs,
+      totalTxBytes,
+      totalRxBytes,
+      reviewCount,
+      apps,
+      missingIntervals,
+      status,
+      source,
+      profileScope,
+      observedAtMs,
+      gapReason,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is WatchTrafficSummary) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return WeSecureApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class HardwareChangeEvent (
+  val timestampMs: Long,
+  /** One of: 'usb', 'audio', 'camera' */
+  val sensorType: String,
+  val coarseType: String,
+  /** One of: 'input', 'output', 'input_output', 'unknown' */
+  val direction: String,
+  val connected: Boolean,
+  val isInitialInventory: Boolean,
+  val source: String,
+  val profileScope: String,
+  val observedAtMs: Long,
+  val status: WatchStatusCode,
+  val gapReason: String? = null,
+  val details: String? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): HardwareChangeEvent {
+      val timestampMs = pigeonVar_list[0] as Long
+      val sensorType = pigeonVar_list[1] as String
+      val coarseType = pigeonVar_list[2] as String
+      val direction = pigeonVar_list[3] as String
+      val connected = pigeonVar_list[4] as Boolean
+      val isInitialInventory = pigeonVar_list[5] as Boolean
+      val source = pigeonVar_list[6] as String
+      val profileScope = pigeonVar_list[7] as String
+      val observedAtMs = pigeonVar_list[8] as Long
+      val status = pigeonVar_list[9] as WatchStatusCode
+      val gapReason = pigeonVar_list[10] as String?
+      val details = pigeonVar_list[11] as String?
+      return HardwareChangeEvent(timestampMs, sensorType, coarseType, direction, connected, isInitialInventory, source, profileScope, observedAtMs, status, gapReason, details)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      timestampMs,
+      sensorType,
+      coarseType,
+      direction,
+      connected,
+      isInitialInventory,
+      source,
+      profileScope,
+      observedAtMs,
+      status,
+      gapReason,
+      details,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other !is HardwareChangeEvent) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    return WeSecureApiPigeonUtils.deepEquals(toList(), other.toList())  }
+
+  override fun hashCode(): Int = toList().hashCode()
+}
 private open class WeSecureApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -679,53 +1151,103 @@ private open class WeSecureApiPigeonCodec : StandardMessageCodec() {
         }
       }
       133.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          ScanSummary.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          WatchStatusCode.ofRaw(it.toInt())
         }
       }
       134.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          ScanProgressEvent.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          WatchClassification.ofRaw(it.toInt())
         }
       }
       135.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          FindingItem.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          WatchReviewAction.ofRaw(it.toInt())
         }
       }
       136.toByte() -> {
-        return (readValue(buffer) as? List<Any?>)?.let {
-          AuditedApp.fromList(it)
+        return (readValue(buffer) as Long?)?.let {
+          WatchReviewState.ofRaw(it.toInt())
         }
       }
       137.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          TrustedApp.fromList(it)
+          ScanSummary.fromList(it)
         }
       }
       138.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          WatchStatus.fromList(it)
+          ScanProgressEvent.fromList(it)
         }
       }
       139.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          PermissionStatusSummary.fromList(it)
+          FindingItem.fromList(it)
         }
       }
       140.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          AppUpdateInfo.fromList(it)
+          AuditedApp.fromList(it)
         }
       }
       141.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          UpdateInstallProgress.fromList(it)
+          TrustedApp.fromList(it)
         }
       }
       142.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
+          WatchStatus.fromList(it)
+        }
+      }
+      143.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          PermissionStatusSummary.fromList(it)
+        }
+      }
+      144.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          AppUpdateInfo.fromList(it)
+        }
+      }
+      145.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          UpdateInstallProgress.fromList(it)
+        }
+      }
+      146.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
           RecheckResult.fromList(it)
+        }
+      }
+      147.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          WatchCoverage.fromList(it)
+        }
+      }
+      148.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          WatchActivityItem.fromList(it)
+        }
+      }
+      149.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          WatchActivityPage.fromList(it)
+        }
+      }
+      150.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          WatchTrafficAppSummary.fromList(it)
+        }
+      }
+      151.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          WatchTrafficSummary.fromList(it)
+        }
+      }
+      152.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          HardwareChangeEvent.fromList(it)
         }
       }
       else -> super.readValueOfType(type, buffer)
@@ -749,44 +1271,84 @@ private open class WeSecureApiPigeonCodec : StandardMessageCodec() {
         stream.write(132)
         writeValue(stream, value.raw)
       }
-      is ScanSummary -> {
+      is WatchStatusCode -> {
         stream.write(133)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw)
       }
-      is ScanProgressEvent -> {
+      is WatchClassification -> {
         stream.write(134)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw)
       }
-      is FindingItem -> {
+      is WatchReviewAction -> {
         stream.write(135)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw)
       }
-      is AuditedApp -> {
+      is WatchReviewState -> {
         stream.write(136)
-        writeValue(stream, value.toList())
+        writeValue(stream, value.raw)
       }
-      is TrustedApp -> {
+      is ScanSummary -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is WatchStatus -> {
+      is ScanProgressEvent -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is PermissionStatusSummary -> {
+      is FindingItem -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is AppUpdateInfo -> {
+      is AuditedApp -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is UpdateInstallProgress -> {
+      is TrustedApp -> {
         stream.write(141)
         writeValue(stream, value.toList())
       }
-      is RecheckResult -> {
+      is WatchStatus -> {
         stream.write(142)
+        writeValue(stream, value.toList())
+      }
+      is PermissionStatusSummary -> {
+        stream.write(143)
+        writeValue(stream, value.toList())
+      }
+      is AppUpdateInfo -> {
+        stream.write(144)
+        writeValue(stream, value.toList())
+      }
+      is UpdateInstallProgress -> {
+        stream.write(145)
+        writeValue(stream, value.toList())
+      }
+      is RecheckResult -> {
+        stream.write(146)
+        writeValue(stream, value.toList())
+      }
+      is WatchCoverage -> {
+        stream.write(147)
+        writeValue(stream, value.toList())
+      }
+      is WatchActivityItem -> {
+        stream.write(148)
+        writeValue(stream, value.toList())
+      }
+      is WatchActivityPage -> {
+        stream.write(149)
+        writeValue(stream, value.toList())
+      }
+      is WatchTrafficAppSummary -> {
+        stream.write(150)
+        writeValue(stream, value.toList())
+      }
+      is WatchTrafficSummary -> {
+        stream.write(151)
+        writeValue(stream, value.toList())
+      }
+      is HardwareChangeEvent -> {
+        stream.write(152)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -833,6 +1395,17 @@ interface WeSecureHostApi {
   fun cancelOneTapUpdate(callback: (Result<Unit>) -> Unit)
   fun canRequestPackageInstalls(callback: (Result<Boolean>) -> Unit)
   fun openInstallUnknownAppsSettings(callback: (Result<Unit>) -> Unit)
+  fun getCoverage(callback: (Result<WatchCoverage>) -> Unit)
+  fun getActivityPage(beforeMs: Long?, limit: Long, categoryFilter: String?, classificationFilter: WatchClassification?, packageNameFilter: String?, callback: (Result<WatchActivityPage>) -> Unit)
+  fun getTrafficSummary(windowDays: Long, callback: (Result<WatchTrafficSummary>) -> Unit)
+  fun startVisibleWatch(callback: (Result<WatchCoverage>) -> Unit)
+  fun stopVisibleWatch(callback: (Result<WatchCoverage>) -> Unit)
+  fun reviewWatchTraffic(packageName: String, networkType: String, action: WatchReviewAction, callback: (Result<Unit>) -> Unit)
+  fun deleteWatchHistory(callback: (Result<Unit>) -> Unit)
+  fun setBackgroundWatchSummaries(enabled: Boolean, callback: (Result<Boolean>) -> Unit)
+  fun openUsageAccessSettings(callback: (Result<Boolean>) -> Unit)
+  fun openPrivacyDashboard(callback: (Result<Boolean>) -> Unit)
+  fun openAppDataUsage(packageName: String, callback: (Result<Boolean>) -> Unit)
 
   companion object {
     /** The codec used by WeSecureHostApi. */
@@ -1475,6 +2048,218 @@ interface WeSecureHostApi {
           channel.setMessageHandler(null)
         }
       }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.getCoverage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.getCoverage{ result: Result<WatchCoverage> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.getActivityPage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val beforeMsArg = args[0] as Long?
+            val limitArg = args[1] as Long
+            val categoryFilterArg = args[2] as String?
+            val classificationFilterArg = args[3] as WatchClassification?
+            val packageNameFilterArg = args[4] as String?
+            api.getActivityPage(beforeMsArg, limitArg, categoryFilterArg, classificationFilterArg, packageNameFilterArg) { result: Result<WatchActivityPage> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.getTrafficSummary$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val windowDaysArg = args[0] as Long
+            api.getTrafficSummary(windowDaysArg) { result: Result<WatchTrafficSummary> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.startVisibleWatch$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.startVisibleWatch{ result: Result<WatchCoverage> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.stopVisibleWatch$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.stopVisibleWatch{ result: Result<WatchCoverage> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.reviewWatchTraffic$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val packageNameArg = args[0] as String
+            val networkTypeArg = args[1] as String
+            val actionArg = args[2] as WatchReviewAction
+            api.reviewWatchTraffic(packageNameArg, networkTypeArg, actionArg) { result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.deleteWatchHistory$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.deleteWatchHistory{ result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.setBackgroundWatchSummaries$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val enabledArg = args[0] as Boolean
+            api.setBackgroundWatchSummaries(enabledArg) { result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.openUsageAccessSettings$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.openUsageAccessSettings{ result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.openPrivacyDashboard$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.openPrivacyDashboard{ result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.openAppDataUsage$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val packageNameArg = args[0] as String
+            api.openAppDataUsage(packageNameArg) { result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
     }
   }
 }
@@ -1536,6 +2321,19 @@ abstract class StreamUpdateProgressStreamHandler : WeSecureApiPigeonEventChannel
         channelName += ".$instanceName"
       }
       val internalStreamHandler = WeSecureApiPigeonStreamHandler<UpdateInstallProgress>(streamHandler)
+      EventChannel(messenger, channelName, WeSecureApiPigeonMethodCodec).setStreamHandler(internalStreamHandler)
+    }
+  }
+}
+      
+abstract class StreamHardwareChangesStreamHandler : WeSecureApiPigeonEventChannelWrapper<HardwareChangeEvent> {
+  companion object {
+    fun register(messenger: BinaryMessenger, streamHandler: StreamHardwareChangesStreamHandler, instanceName: String = "") {
+      var channelName: String = "dev.flutter.pigeon.we_secure.WeSecureScanEvents.streamHardwareChanges"
+      if (instanceName.isNotEmpty()) {
+        channelName += ".$instanceName"
+      }
+      val internalStreamHandler = WeSecureApiPigeonStreamHandler<HardwareChangeEvent>(streamHandler)
       EventChannel(messenger, channelName, WeSecureApiPigeonMethodCodec).setStreamHandler(internalStreamHandler)
     }
   }

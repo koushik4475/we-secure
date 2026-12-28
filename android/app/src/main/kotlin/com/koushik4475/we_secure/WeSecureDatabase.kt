@@ -38,7 +38,7 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
 
         const val DB_NAME = "we_secure.db"
         const val ENCRYPTED_DB_NAME = "we_secure_encrypted.db"
-        const val DB_VERSION = 4
+        const val DB_VERSION = 5
 
         private const val TABLE_SCAN = "scan"
         private const val TABLE_APP = "app"
@@ -46,6 +46,9 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
         private const val TABLE_TRUSTED = "trusted"
         private const val TABLE_EVENT = "event"
         private const val TABLE_META = "meta"
+        private const val TABLE_WATCH_ACTIVITY = "watch_activity"
+        private const val TABLE_WATCH_TRAFFIC_SUMMARY = "watch_traffic_summary"
+        private const val TABLE_WATCH_REVIEW_DECISION = "watch_review_decision"
 
         private const val META_FIRST_RUN_ACK = "first_run_acknowledged"
         private const val META_LAST_SCAN_TIME_MS = "last_scan_time_ms"
@@ -54,7 +57,41 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
         private const val META_DISCREET_NOTIFICATIONS_ENABLED = "discreet_notifications_enabled"
         private const val META_DATA_RETENTION_DAYS = "data_retention_days"
         private const val META_CACHED_UPDATE_INFO = "cached_update_info"
+        private const val META_LIVE_WATCH_SUMMARIES_ENABLED = "live_watch_summaries_enabled"
+        private const val META_LIVE_WATCH_LAST_REFRESH_MS = "live_watch_last_refresh_ms"
+
+        private const val WATCH_ACTIVITY_MAX_DAYS = 7
+        private const val WATCH_ACTIVITY_MAX_ROWS = 10_000
+        private const val WATCH_TRAFFIC_MAX_DAYS = 14
+        private const val DAY_MS = 86_400_000L
     }
+
+    data class WatchTrafficSummaryRow(
+        val id: String,
+        val utcDayMs: Long,
+        val packageName: String,
+        val appLabel: String,
+        val profileScope: String,
+        val installIdentity: String,
+        val networkType: String,
+        val txBytes: Long,
+        val rxBytes: Long,
+        val medianBytes: Long,
+        val sampleCount: Long,
+        val classification: WatchClassification,
+        val status: WatchStatusCode,
+        val gapReason: String?,
+        val updatedAtMs: Long
+    )
+
+    data class WatchReviewDecisionRow(
+        val packageName: String,
+        val networkType: String,
+        val installIdentity: String,
+        val decision: String,
+        val mutedUntilMs: Long,
+        val updatedAtMs: Long
+    )
 
     private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean {
         db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
@@ -79,6 +116,71 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
         ensureColumn(db, TABLE_FINDING, "observed_at_ms", "INTEGER")
         ensureColumn(db, TABLE_FINDING, "manual_fix_steps", "TEXT")
         db.execSQL("CREATE TABLE IF NOT EXISTS acknowledgements (pkg TEXT, rule TEXT, fingerprint TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(pkg,rule))")
+    }
+
+    private fun createWatchTables(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_WATCH_ACTIVITY (
+                id TEXT PRIMARY KEY,
+                observed_at_ms INTEGER NOT NULL,
+                event_start_ms INTEGER,
+                event_end_ms INTEGER,
+                category TEXT NOT NULL,
+                package_name TEXT,
+                app_label TEXT,
+                profile_scope TEXT NOT NULL,
+                source TEXT NOT NULL,
+                signal_type TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                classification TEXT NOT NULL,
+                review_state TEXT NOT NULL DEFAULT 'pending',
+                bytes INTEGER,
+                baseline_median_bytes INTEGER,
+                sample_count INTEGER,
+                status TEXT NOT NULL,
+                gap_reason TEXT,
+                reviewed_at_ms INTEGER
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_WATCH_TRAFFIC_SUMMARY (
+                id TEXT PRIMARY KEY,
+                utc_day_ms INTEGER NOT NULL,
+                package_name TEXT NOT NULL,
+                app_label TEXT NOT NULL,
+                profile_scope TEXT NOT NULL,
+                install_identity TEXT NOT NULL,
+                network_type TEXT NOT NULL,
+                tx_bytes INTEGER NOT NULL,
+                rx_bytes INTEGER NOT NULL,
+                median_bytes INTEGER NOT NULL,
+                sample_count INTEGER NOT NULL,
+                classification TEXT NOT NULL,
+                status TEXT NOT NULL,
+                gap_reason TEXT,
+                updated_at_ms INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_WATCH_REVIEW_DECISION (
+                package_name TEXT NOT NULL,
+                network_type TEXT NOT NULL,
+                install_identity TEXT NOT NULL,
+                decision TEXT NOT NULL,
+                muted_until_ms INTEGER NOT NULL,
+                updated_at_ms INTEGER NOT NULL,
+                PRIMARY KEY(package_name, network_type)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_watch_activity_observed ON $TABLE_WATCH_ACTIVITY(observed_at_ms DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_watch_activity_pkg_observed ON $TABLE_WATCH_ACTIVITY(package_name, observed_at_ms DESC)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_watch_traffic_day_pkg ON $TABLE_WATCH_TRAFFIC_SUMMARY(utc_day_ms DESC, package_name)")
     }
 
     @Synchronized
@@ -302,6 +404,7 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
             """.trimIndent()
         )
         createEvidenceTables(db)
+        createWatchTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -324,6 +427,9 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
             ensureColumn(db, TABLE_APP, "signer_hashes_json", "TEXT")
             ensureColumn(db, TABLE_FINDING, "observed_at_ms", "INTEGER")
             ensureColumn(db, TABLE_FINDING, "manual_fix_steps", "TEXT")
+        }
+        if (oldVersion < 5) {
+            createWatchTables(db)
         }
     }
 
@@ -764,6 +870,325 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
     }
 
     @Synchronized
+    fun isLiveWatchSummariesEnabled(): Boolean =
+        getMeta(META_LIVE_WATCH_SUMMARIES_ENABLED) == "true"
+
+    @Synchronized
+    fun setLiveWatchSummariesEnabled(enabled: Boolean) {
+        setMeta(META_LIVE_WATCH_SUMMARIES_ENABLED, enabled.toString())
+    }
+
+    @Synchronized
+    fun getLiveWatchLastRefreshMs(): Long? =
+        getMeta(META_LIVE_WATCH_LAST_REFRESH_MS)?.toLongOrNull()
+
+    @Synchronized
+    fun setLiveWatchLastRefreshMs(timeMs: Long) {
+        setMeta(META_LIVE_WATCH_LAST_REFRESH_MS, timeMs.toString())
+    }
+
+    @Synchronized
+    fun insertWatchActivities(items: List<WatchActivityItem>, nowMs: Long = System.currentTimeMillis()) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (item in items) {
+                val values = ContentValues().apply {
+                    put("id", item.id)
+                    put("observed_at_ms", item.observedAtMs)
+                    if (item.eventStartMs != null) put("event_start_ms", item.eventStartMs) else putNull("event_start_ms")
+                    if (item.eventEndMs != null) put("event_end_ms", item.eventEndMs) else putNull("event_end_ms")
+                    put("category", item.category)
+                    if (item.packageName != null) put("package_name", item.packageName) else putNull("package_name")
+                    if (item.appLabel != null) put("app_label", item.appLabel) else putNull("app_label")
+                    put("profile_scope", item.profileScope)
+                    put("source", item.source)
+                    put("signal_type", item.signalType)
+                    put("summary", item.summary)
+                    put("classification", item.classification.name.lowercase())
+                    put("review_state", encodeReviewState(item.reviewState))
+                    if (item.bytes != null) put("bytes", item.bytes) else putNull("bytes")
+                    if (item.baselineMedianBytes != null) put("baseline_median_bytes", item.baselineMedianBytes) else putNull("baseline_median_bytes")
+                    if (item.sampleCount != null) put("sample_count", item.sampleCount) else putNull("sample_count")
+                    put("status", item.status.name.lowercase())
+                    if (item.gapReason != null) put("gap_reason", item.gapReason) else putNull("gap_reason")
+                    if (item.reviewedAtMs != null) put("reviewed_at_ms", item.reviewedAtMs) else putNull("reviewed_at_ms")
+                }
+                check(db.insertWithOnConflict(TABLE_WATCH_ACTIVITY, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            }
+            pruneWatchTablesLocked(db, nowMs)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun queryWatchActivities(
+        beforeMs: Long?,
+        limit: Int,
+        categoryFilter: String?,
+        classificationFilter: WatchClassification?,
+        packageNameFilter: String?
+    ): Pair<List<WatchActivityItem>, Int> {
+        val db = readableDatabase
+        val baseWhere = mutableListOf<String>()
+        val baseArgs = mutableListOf<String>()
+
+        if (!categoryFilter.isNullOrBlank()) {
+            baseWhere.add("category = ?")
+            baseArgs.add(categoryFilter)
+        }
+        if (classificationFilter != null) {
+            baseWhere.add("classification = ?")
+            baseArgs.add(classificationFilter.name.lowercase())
+        }
+        if (!packageNameFilter.isNullOrBlank()) {
+            baseWhere.add("package_name = ?")
+            baseArgs.add(packageNameFilter)
+        }
+
+        val countSql = buildString {
+            append("SELECT COUNT(*) FROM $TABLE_WATCH_ACTIVITY")
+            if (baseWhere.isNotEmpty()) {
+                append(" WHERE ").append(baseWhere.joinToString(" AND "))
+            }
+        }
+        val totalCount = db.rawQuery(countSql, baseArgs.toTypedArray()).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        }
+
+        val pageWhere = baseWhere.toMutableList()
+        val pageArgs = baseArgs.toMutableList()
+        if (beforeMs != null) {
+            pageWhere.add("observed_at_ms < ?")
+            pageArgs.add(beforeMs.toString())
+        }
+
+        val clampedLimit = limit.coerceIn(1, 500)
+        pageArgs.add(clampedLimit.toString())
+
+        val querySql = buildString {
+            append(
+                """
+                SELECT id, observed_at_ms, event_start_ms, event_end_ms, category, package_name,
+                       app_label, profile_scope, source, signal_type, summary, classification,
+                       review_state, bytes, baseline_median_bytes, sample_count, status,
+                       gap_reason, reviewed_at_ms
+                FROM $TABLE_WATCH_ACTIVITY
+                """.trimIndent()
+            )
+            if (pageWhere.isNotEmpty()) {
+                append(" WHERE ").append(pageWhere.joinToString(" AND "))
+            }
+            append(" ORDER BY observed_at_ms DESC, id DESC LIMIT ?")
+        }
+
+        val items = mutableListOf<WatchActivityItem>()
+        db.rawQuery(querySql, pageArgs.toTypedArray()).use { cursor ->
+            while (cursor.moveToNext()) {
+                items.add(readWatchActivityItem(cursor))
+            }
+        }
+        return items to totalCount
+    }
+
+    @Synchronized
+    fun upsertWatchTrafficSummaries(rows: List<WatchTrafficSummaryRow>, nowMs: Long = System.currentTimeMillis()) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (row in rows) {
+                val values = ContentValues().apply {
+                    put("id", row.id)
+                    put("utc_day_ms", row.utcDayMs)
+                    put("package_name", row.packageName)
+                    put("app_label", row.appLabel)
+                    put("profile_scope", row.profileScope)
+                    put("install_identity", row.installIdentity)
+                    put("network_type", row.networkType)
+                    put("tx_bytes", row.txBytes)
+                    put("rx_bytes", row.rxBytes)
+                    put("median_bytes", row.medianBytes)
+                    put("sample_count", row.sampleCount)
+                    put("classification", row.classification.name.lowercase())
+                    put("status", row.status.name.lowercase())
+                    if (row.gapReason != null) put("gap_reason", row.gapReason) else putNull("gap_reason")
+                    put("updated_at_ms", row.updatedAtMs)
+                }
+                check(db.insertWithOnConflict(TABLE_WATCH_TRAFFIC_SUMMARY, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+            }
+            pruneWatchTablesLocked(db, nowMs)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
+    fun getWatchTrafficSummaries(sinceUtcDayMs: Long): List<WatchTrafficSummaryRow> {
+        val db = readableDatabase
+        val list = mutableListOf<WatchTrafficSummaryRow>()
+        db.rawQuery(
+            """
+            SELECT id, utc_day_ms, package_name, app_label, profile_scope, install_identity,
+                   network_type, tx_bytes, rx_bytes, median_bytes, sample_count,
+                   classification, status, gap_reason, updated_at_ms
+            FROM $TABLE_WATCH_TRAFFIC_SUMMARY
+            WHERE utc_day_ms >= ?
+            ORDER BY utc_day_ms DESC, (tx_bytes + rx_bytes) DESC
+            """.trimIndent(),
+            arrayOf(sinceUtcDayMs.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    WatchTrafficSummaryRow(
+                        id = cursor.getString(0),
+                        utcDayMs = cursor.getLong(1),
+                        packageName = cursor.getString(2),
+                        appLabel = cursor.getString(3),
+                        profileScope = cursor.getString(4),
+                        installIdentity = cursor.getString(5),
+                        networkType = cursor.getString(6),
+                        txBytes = cursor.getLong(7),
+                        rxBytes = cursor.getLong(8),
+                        medianBytes = cursor.getLong(9),
+                        sampleCount = cursor.getLong(10),
+                        classification = parseWatchClassification(cursor.getString(11)),
+                        status = parseWatchStatusCode(cursor.getString(12)),
+                        gapReason = if (cursor.isNull(13)) null else cursor.getString(13),
+                        updatedAtMs = cursor.getLong(14)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    @Synchronized
+    fun upsertWatchReviewDecision(
+        packageName: String,
+        networkType: String,
+        installIdentity: String,
+        decision: String,
+        mutedUntilMs: Long,
+        updatedAtMs: Long = System.currentTimeMillis()
+    ) {
+        val db = writableDatabase
+        val values = ContentValues().apply {
+            put("package_name", packageName)
+            put("network_type", networkType)
+            put("install_identity", installIdentity)
+            put("decision", decision)
+            put("muted_until_ms", mutedUntilMs)
+            put("updated_at_ms", updatedAtMs)
+        }
+        check(db.insertWithOnConflict(TABLE_WATCH_REVIEW_DECISION, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L)
+    }
+
+    @Synchronized
+    fun deleteWatchReviewDecision(packageName: String, networkType: String) {
+        writableDatabase.delete(
+            TABLE_WATCH_REVIEW_DECISION,
+            "package_name = ? AND network_type = ?",
+            arrayOf(packageName, networkType)
+        )
+    }
+
+    @Synchronized
+    fun getWatchReviewDecisions(): Map<Pair<String, String>, WatchReviewDecisionRow> {
+        val db = readableDatabase
+        val result = mutableMapOf<Pair<String, String>, WatchReviewDecisionRow>()
+        db.rawQuery(
+            """
+            SELECT package_name, network_type, install_identity, decision, muted_until_ms, updated_at_ms
+            FROM $TABLE_WATCH_REVIEW_DECISION
+            """.trimIndent(),
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val row = WatchReviewDecisionRow(
+                    packageName = cursor.getString(0),
+                    networkType = cursor.getString(1),
+                    installIdentity = cursor.getString(2),
+                    decision = cursor.getString(3),
+                    mutedUntilMs = cursor.getLong(4),
+                    updatedAtMs = cursor.getLong(5)
+                )
+                result[row.packageName to row.networkType] = row
+            }
+        }
+        return result
+    }
+
+    @Synchronized
+    fun updateWatchActivityReviewState(
+        packageName: String,
+        reviewState: WatchReviewState,
+        reviewedAtMs: Long?
+    ) {
+        val values = ContentValues().apply {
+            put("review_state", encodeReviewState(reviewState))
+            if (reviewedAtMs != null) put("reviewed_at_ms", reviewedAtMs) else putNull("reviewed_at_ms")
+        }
+        writableDatabase.update(
+            TABLE_WATCH_ACTIVITY,
+            values,
+            "package_name = ?",
+            arrayOf(packageName)
+        )
+    }
+
+    @Synchronized
+    fun pruneWatchTables(nowMs: Long = System.currentTimeMillis()) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            pruneWatchTablesLocked(db, nowMs)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun pruneWatchTablesLocked(db: SQLiteDatabase, nowMs: Long) {
+        val retentionDays = getDataRetentionDays()
+        val activityDays = minOf(WATCH_ACTIVITY_MAX_DAYS, retentionDays)
+        val trafficDays = minOf(WATCH_TRAFFIC_MAX_DAYS, retentionDays)
+        val activityCutoff = nowMs - activityDays.toLong() * DAY_MS
+        val trafficCutoff = nowMs - trafficDays.toLong() * DAY_MS
+
+        db.execSQL("DELETE FROM $TABLE_WATCH_ACTIVITY WHERE observed_at_ms < ?", arrayOf(activityCutoff))
+        db.execSQL(
+            """
+            DELETE FROM $TABLE_WATCH_ACTIVITY
+            WHERE id NOT IN (
+                SELECT id FROM $TABLE_WATCH_ACTIVITY
+                ORDER BY observed_at_ms DESC, id DESC
+                LIMIT ?
+            )
+            """.trimIndent(),
+            arrayOf(WATCH_ACTIVITY_MAX_ROWS)
+        )
+        db.execSQL("DELETE FROM $TABLE_WATCH_TRAFFIC_SUMMARY WHERE utc_day_ms < ?", arrayOf(trafficCutoff))
+    }
+
+    @Synchronized
+    fun deleteWatchHistory() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE_WATCH_ACTIVITY, null, null)
+            db.delete(TABLE_WATCH_TRAFFIC_SUMMARY, null, null)
+            db.delete(TABLE_WATCH_REVIEW_DECISION, null, null)
+            db.delete(TABLE_META, "key = ?", arrayOf(META_LIVE_WATCH_LAST_REFRESH_MS))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    @Synchronized
     fun deleteAllData() {
         val db = writableDatabase
         db.beginTransaction()
@@ -774,6 +1199,9 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
             db.delete(TABLE_APP, null, null)
             db.delete(TABLE_TRUSTED, null, null)
             db.delete(TABLE_EVENT, null, null)
+            db.delete(TABLE_WATCH_ACTIVITY, null, null)
+            db.delete(TABLE_WATCH_TRAFFIC_SUMMARY, null, null)
+            db.delete(TABLE_WATCH_REVIEW_DECISION, null, null)
             db.delete(TABLE_META, null, null)
             db.setTransactionSuccessful()
         } finally {
@@ -884,6 +1312,66 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
             List(arr.length()) { i -> arr.getString(i) }
         } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    private fun readWatchActivityItem(cursor: android.database.Cursor): WatchActivityItem {
+        return WatchActivityItem(
+            id = cursor.getString(0),
+            observedAtMs = cursor.getLong(1),
+            eventStartMs = if (cursor.isNull(2)) null else cursor.getLong(2),
+            eventEndMs = if (cursor.isNull(3)) null else cursor.getLong(3),
+            category = cursor.getString(4),
+            packageName = if (cursor.isNull(5)) null else cursor.getString(5),
+            appLabel = if (cursor.isNull(6)) null else cursor.getString(6),
+            profileScope = cursor.getString(7),
+            source = cursor.getString(8),
+            signalType = cursor.getString(9),
+            summary = cursor.getString(10),
+            classification = parseWatchClassification(cursor.getString(11)),
+            reviewState = parseWatchReviewState(cursor.getString(12)),
+            bytes = if (cursor.isNull(13)) null else cursor.getLong(13),
+            baselineMedianBytes = if (cursor.isNull(14)) null else cursor.getLong(14),
+            sampleCount = if (cursor.isNull(15)) null else cursor.getLong(15),
+            status = parseWatchStatusCode(cursor.getString(16)),
+            gapReason = if (cursor.isNull(17)) null else cursor.getString(17),
+            reviewedAtMs = if (cursor.isNull(18)) null else cursor.getLong(18)
+        )
+    }
+
+    private fun parseWatchClassification(raw: String?): WatchClassification {
+        return when (raw?.lowercase()) {
+            "history" -> WatchClassification.HISTORY
+            "review" -> WatchClassification.REVIEW
+            else -> WatchClassification.UNKNOWN
+        }
+    }
+
+    private fun encodeReviewState(state: WatchReviewState): String {
+        return when (state) {
+            WatchReviewState.PENDING -> "pending"
+            WatchReviewState.EXPECTED_MUTED -> "expected_muted"
+            WatchReviewState.DISMISSED -> "dismissed"
+        }
+    }
+
+    private fun parseWatchReviewState(raw: String?): WatchReviewState {
+        return when (raw?.lowercase()) {
+            "expected_muted", "expectedmuted" -> WatchReviewState.EXPECTED_MUTED
+            "dismissed" -> WatchReviewState.DISMISSED
+            else -> WatchReviewState.PENDING
+        }
+    }
+
+    private fun parseWatchStatusCode(raw: String?): WatchStatusCode {
+        return when (raw?.lowercase()) {
+            "available" -> WatchStatusCode.AVAILABLE
+            "denied" -> WatchStatusCode.DENIED
+            "unsupported" -> WatchStatusCode.UNSUPPORTED
+            "delayed" -> WatchStatusCode.DELAYED
+            "partial" -> WatchStatusCode.PARTIAL
+            "paused" -> WatchStatusCode.PAUSED
+            else -> WatchStatusCode.ERROR
         }
     }
 }
