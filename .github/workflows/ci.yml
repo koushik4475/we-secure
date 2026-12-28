@@ -74,6 +74,8 @@ jobs:
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - run: flutter build apk --debug --no-pub
+      - name: Escape Windows drive letters for Android lint
+        run: sed -i -E 's/^((flutter\.sdk|sdk\.dir)=[A-Za-z]):/\1\\:/' android/local.properties
       - run: bash ./gradlew testDebugUnitTest lintDebug --no-daemon
         working-directory: android
       - run: bash ./gradlew connectedDebugAndroidTest --no-daemon
