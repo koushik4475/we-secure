@@ -62,6 +62,31 @@ class _WeSecureAppState extends State<WeSecureApp> {
           }
 
           if (!_controller.acknowledgedFirstRun) {
+            if (_controller.errorMessage != null) {
+              return Scaffold(
+                body: SafeArea(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Could not load your security data. Unlock your phone and try again.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: _controller.loadAll,
+                            child: const Text('Try again'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
             return FirstRunScreen(controller: _controller);
           }
 

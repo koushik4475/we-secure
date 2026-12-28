@@ -22,8 +22,19 @@ class AuditCoordinator private constructor(private val context: Application) {
         }
     }
 
-    val db = WeSecureDatabase(context)
-    val scanner = DeviceAuditScanner(context, db)
+    // First access is queued by the host API or made by a background worker.
+    // Failed initializations remain retryable without replacing the user's data.
+    val db by lazy {
+        val helper = WeSecureDatabase(context)
+        try {
+            helper.interrupted()
+            helper
+        } catch (failure: Throwable) {
+            helper.close()
+            throw failure
+        }
+    }
+    val scanner by lazy { DeviceAuditScanner(context, db) }
     val queue = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val manager by lazy { WorkManager.getInstance(context) }
@@ -35,10 +46,6 @@ class AuditCoordinator private constructor(private val context: Application) {
     @Volatile private var suspended = false
     @Volatile private var resetting = false
     private var lastProgress: ScanProgressEvent? = null
-
-    init {
-        queue.execute { db.interrupted() }
-    }
 
     fun attach(receiver: (ScanProgressEvent) -> Unit) {
         listener = receiver

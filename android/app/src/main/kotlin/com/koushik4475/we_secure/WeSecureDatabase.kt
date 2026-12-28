@@ -21,17 +21,21 @@ class WeSecureDatabase private constructor(context: Context, private val dbPassp
 
     constructor(context: Context) : this(
         context.applicationContext,
-        DatabaseEncryption.databasePassphrase(context.applicationContext)
+        loadPassphrase(context.applicationContext)
     )
 
     private val appContext = context.applicationContext
 
     init {
-        System.loadLibrary("sqlcipher")
         DatabaseEncryption.migratePlaintextDatabase(appContext, dbPassphrase)
     }
 
     companion object {
+        private fun loadPassphrase(context: Context): String {
+            System.loadLibrary("sqlcipher")
+            return DatabaseEncryption.databasePassphrase(context)
+        }
+
         const val DB_NAME = "we_secure.db"
         const val ENCRYPTED_DB_NAME = "we_secure_encrypted.db"
         const val DB_VERSION = 3
