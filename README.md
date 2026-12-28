@@ -8,7 +8,7 @@ Offline-first Android device audit and spyware-risk inspection app built with **
 
 ## Latest Release
 
-- **Latest Version:** `v1.0.0+5` (GitHub Releases)
+- **Latest Version:** `v1.0.1+6` (GitHub Releases)
 - **Download Latest APK:** [Download from Latest Release](https://github.com/koushik4475/we-secure/releases/latest)
 - **v1.0.0+4 Archive:**
   - [app-release.apk](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B4/app-release.apk)
@@ -23,7 +23,7 @@ sha256sum -c app-release.apk.sha256
 ```
 
 ### In-App Update Notifications
-The app checks `https://api.github.com/repos/koushik4475/we-secure/releases/latest` over HTTPS. It shows a newer release link only when the stable release tag and both expected assets match. This link check does not verify downloaded APK bytes or the publisher's signing certificate; verify the APK and checksum before installing.
+The app checks `https://api.github.com/repos/koushik4475/we-secure/releases/latest` over HTTPS. It shows a newer release link only when the stable release tag and both expected assets match. The app does not download or install updates. Download `app-release.apk` and `app-release.apk.sha256` from that same release and verify the checksum before installing.
 
 ### Production release gate
 
@@ -39,7 +39,7 @@ Configure the GitHub `production` environment with required reviewers and restri
 - **Privacy** distinguishes reported grants, denials, special access and unavailable states. Users can review recent activity in Android privacy settings. Screen protections cover We-Secure only.
 - **Alerts** includes changes between comparable snapshots. Acknowledgement applies to one finding for up to seven days. Installation, signer, version and evidence changes invalidate it.
 - **Guardian** is optional after a baseline. Android schedules a battery-aware check roughly every six hours. Doze, force-stop and OS policy can delay it. Notification denial leaves manual review available. The separate Settings history retains prior audit findings.
-- **Local data** lives in app-private SQLite. Backups and device transfer are excluded. Old audits are pruned on successful scans after 30 days. Delete all data stops Guardian and clears the audit database. The database is not independently encrypted.
+- **Local data** lives in app-private SQLCipher storage. Its random passphrase is wrapped by a non-exportable Android Keystore AES key. On upgrade, the app verifies an encrypted copy before deleting the old plaintext database. Backups and device transfer are excluded. Old audits are pruned on successful scans after 30 days. Delete all data stops Guardian and clears the audit database. A compromised or rooted device can still access data while the app is running.
 - **Distribution** requires review of broad package visibility. QUERY_ALL_PACKAGES supports discovery of previously unknown non-launcher packages. The scoped lint exception does not authorize Play distribution.
 
 ---

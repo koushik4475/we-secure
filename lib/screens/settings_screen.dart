@@ -247,6 +247,13 @@ class SettingsScreen extends StatelessWidget {
                         : null,
                   ),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  'We-Secure opens GitHub Releases but does not install updates. Verify app-release.apk with app-release.apk.sha256 before installing.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 12,
