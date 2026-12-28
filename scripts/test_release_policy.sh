@@ -191,7 +191,13 @@ EOF
 cat > "$t18_dir/bin/jq" <<'EOF'
 #!/usr/bin/env bash
 cat >/dev/null
-expr="${2:-}"
+expr=""
+for arg in "$@"; do
+  case "$arg" in
+    -b|-r|-e) ;;
+    *) expr="$arg"; break ;;
+  esac
+done
 case "$expr" in
   ".draft,.prerelease") printf 'false\nfalse\n' ;;
   ".tag_name") printf '%s\n' "${MOCK_PREV_TAG:-v1.0.0+4}" ;;

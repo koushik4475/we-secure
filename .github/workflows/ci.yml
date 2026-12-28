@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   validate:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,18 +33,12 @@ jobs:
       - run: flutter build apk --debug --no-pub
       - run: bash scripts/test_release_policy.sh
 
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: validate
-    runs-on: ubuntu-latest
+  android-instrumentation:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15-intel
     timeout-minutes: 45
-    environment: production
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
@@ -52,6 +47,63 @@ jobs:
         with:
           channel: stable
           cache: true
+      - run: flutter pub get
+      - name: Verify encrypted database migration on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          emulator-boot-timeout: 1200
+          working-directory: android
+          script: bash ./gradlew connectedDebugAndroidTest --no-daemon
+
+  windows-validation:
+    if: github.event_name == 'push'
+    runs-on: [self-hosted, Windows, X64, we-secure]
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - run: test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+      - run: flutter pub get
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+      - run: flutter build apk --debug --no-pub
+      - name: Escape Windows drive letters for Android lint
+        run: sed -i -E 's/^((flutter\.sdk|sdk\.dir)=[A-Za-z]):/\1\\:/' android/local.properties
+      - run: bash ./gradlew testDebugUnitTest lintDebug --no-daemon
+        working-directory: android
+      - run: bash ./gradlew connectedDebugAndroidTest --no-daemon
+        working-directory: android
+      - name: Launch on the dedicated emulator
+        run: |
+          set -euo pipefail
+          adb -e install -r build/app/outputs/flutter-apk/app-debug.apk
+          adb -e shell am start -W -n com.koushik4475.we_secure/.MainActivity
+          sleep 10
+          adb -e shell pidof com.koushik4475.we_secure
+      - run: bash scripts/test_release_policy.sh
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: windows-validation
+    defaults:
+      run:
+        shell: bash
+    runs-on: [self-hosted, Windows, X64, we-secure]
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Verify tag and previous release before loading signing credentials
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,7 +121,7 @@ jobs:
           test -n "$ANDROID_KEYSTORE_BASE64" && test -n "$ANDROID_KEYSTORE_PASSWORD" && test -n "$ANDROID_KEY_ALIAS" && test -n "$ANDROID_KEY_PASSWORD"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/we-secure-release.jks"
           chmod 600 "$RUNNER_TEMP/we-secure-release.jks"
-          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/we-secure-release.jks"
+          export ANDROID_KEYSTORE_PATH="$(cygpath -m "$RUNNER_TEMP/we-secure-release.jks")"
           flutter build apk --release --target-platform android-arm64 --no-pub
       - name: Verify APK identity, signer, checksum and current main
         run: bash scripts/release_guard.sh built

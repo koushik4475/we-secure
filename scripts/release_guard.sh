@@ -23,6 +23,11 @@ assert_current_main() {
 build_tools() {
   local dir
   dir="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+  if [[ -f "$dir/apksigner.bat" && -f "$dir/aapt.exe" ]]; then
+    AAPT="$dir/aapt.exe"
+    APKSIGNER="$dir/apksigner.bat"
+    return
+  fi
   [[ -x "$dir/apksigner" && -x "$dir/aapt" ]] || fail 'Android build tools unavailable'
   AAPT="$dir/aapt"
   APKSIGNER="$dir/apksigner"
@@ -50,6 +55,13 @@ assert_release_absent() {
     "https://api.github.com/repos/$repo/releases/tags/$encoded_tag")"
   [[ "$status" == 404 ]] || fail "Expected release tag to be absent (HTTP $status)"
 }
+
+if [[ "$OSTYPE" == msys* ]]; then
+  jq() { command jq -b "$@"; }
+  RUNNER_TEMP="$(cygpath -m "$RUNNER_TEMP")"
+  previous="$RUNNER_TEMP/we-secure-previous.apk"
+  ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
+fi
 
 case "$mode" in
   preflight)
@@ -90,7 +102,7 @@ case "$mode" in
     [[ "$(field "$line" versionName)" == "$expected_name" ]] || fail 'APK versionName differs from tag'
     [[ "$(signer "$apk")" == "$(signer "$previous")" ]] || fail 'Signing certificate changed'
     [[ "$("$AAPT" dump badging "$apk" | sed -n "s/^sdkVersion:'\([^']*\)'.*/\1/p" | head -1)" -le 29 ]] || fail 'Minimum SDK excludes supported API 29'
-    unzip -Z1 "$apk" | grep -q '^lib/arm64-v8a/' || fail 'arm64 ABI missing'
+    unzip -Z1 "$apk" | grep '^lib/arm64-v8a/' >/dev/null || fail 'arm64 ABI missing'
     (cd "$(dirname "$apk")" && sha256sum app-release.apk > app-release.apk.sha256)
     ;;
   prepublish)

@@ -2,18 +2,42 @@ package com.koushik4475.we_secure
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONArray
 import org.json.JSONObject
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 
-class WeSecureDatabase(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, DB_VERSION) {
+class WeSecureDatabase private constructor(context: Context, private val dbPassphrase: String) : SQLiteOpenHelper(
+    context.applicationContext,
+    ENCRYPTED_DB_NAME,
+    dbPassphrase,
+    null,
+    DB_VERSION,
+    0,
+    null,
+    null,
+    true
+) {
+
+    constructor(context: Context) : this(
+        context.applicationContext,
+        loadPassphrase(context.applicationContext)
+    )
 
     private val appContext = context.applicationContext
 
+    init {
+        DatabaseEncryption.migratePlaintextDatabase(appContext, dbPassphrase)
+    }
+
     companion object {
+        private fun loadPassphrase(context: Context): String {
+            System.loadLibrary("sqlcipher")
+            return DatabaseEncryption.databasePassphrase(context)
+        }
+
         const val DB_NAME = "we_secure.db"
+        const val ENCRYPTED_DB_NAME = "we_secure_encrypted.db"
         const val DB_VERSION = 4
 
         private const val TABLE_SCAN = "scan"

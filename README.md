@@ -8,8 +8,11 @@ Offline-first Android device audit and spyware-risk inspection app built with **
 
 ## Latest Release
 
-- **App Version (`pubspec.yaml`):** `1.0.0+6`
+- **App Version (`pubspec.yaml`):** `1.0.2+9`
 - **Latest Published Release:** [GitHub Releases (`/releases/latest`)](https://github.com/koushik4475/we-secure/releases/latest)
+- **v1.0.2+8 Archive:**
+  - [app-release.apk](https://github.com/koushik4475/we-secure/releases/download/v1.0.2%2B8/app-release.apk)
+  - [app-release.apk.sha256](https://github.com/koushik4475/we-secure/releases/download/v1.0.2%2B8/app-release.apk.sha256)
 - **v1.0.0+5 Archive:**
   - [app-release.apk](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B5/app-release.apk)
   - [app-release.apk.sha256](https://github.com/koushik4475/we-secure/releases/download/v1.0.0%2B5/app-release.apk.sha256)
@@ -43,7 +46,7 @@ Configure the GitHub `production` environment with required reviewers and restri
 - **Screen Shield** toggles Android `FLAG_SECURE` in **Settings** to block screenshots and screen capture of We-Secure screens (covering We-Secure only). Keep **Screen Shield** turned **off** when using **Screen Bridge** or screen mirroring, as `FLAG_SECURE` hides or blacks out the app window on mirrored displays.
 - **Alerts** includes changes between comparable snapshots. Acknowledgement applies to one finding for up to seven days. Installation, signer, version and evidence changes invalidate it.
 - **Guardian** is optional after a baseline. Android schedules a battery-aware check roughly every six hours. Doze, force-stop and OS policy can delay it. Notification denial leaves manual review available. The separate Settings history retains prior audit findings.
-- **Local data** lives in app-private SQLite. Backups and device transfer are excluded. Old audits are pruned on successful scans after 30 days. Delete all data stops Guardian and clears the audit database. The database is not independently encrypted.
+- **Local data** lives in app-private SQLCipher storage. Its random passphrase is wrapped by a non-exportable Android Keystore AES key. On upgrade, the app verifies an encrypted copy before deleting the old plaintext database. Backups and device transfer are excluded. Old audits are pruned on successful scans after 30 days. Delete all data stops Guardian and clears the audit database. A compromised or rooted device can still access data while the app is running.
 - **Distribution** requires review of broad package visibility. QUERY_ALL_PACKAGES supports discovery of previously unknown non-launcher packages. The scoped lint exception does not authorize Play distribution.
 
 ---

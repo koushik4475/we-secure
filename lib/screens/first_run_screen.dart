@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/we_secure_api.g.dart';
 import '../state/we_secure_controller.dart';
+import '../widgets/we_secure_brand_mark.dart';
 
 class FirstRunScreen extends StatelessWidget {
   const FirstRunScreen({super.key, required this.controller});
@@ -23,18 +24,7 @@ class FirstRunScreen extends StatelessWidget {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Icon(
-                      Icons.verified_user_outlined,
-                      size: 32,
-                      color: colorScheme.onPrimaryContainer,
-                    ),
-                  ),
+                  const WeSecureBrandMark(size: 60),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(
