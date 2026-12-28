@@ -1,1 +1,7 @@
 -keep class net.zetetic.database.** { *; }
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.** { *; }
+-keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
+-keep class * implements androidx.startup.Initializer { <init>(); }
+-keep class com.koushik4475.we_secure.WeSecureFileProvider { <init>(); }
+-keep class com.koushik4475.we_secure.GuardianWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
