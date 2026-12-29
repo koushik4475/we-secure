@@ -104,7 +104,13 @@ class LiveWatchManager private constructor(
 
         workerExecutor.execute {
             if (!visibleWatchRunning.get() || generation.get() != opGen) return@execute
-            runCatching { networkCollector.refreshIfNeeded(force = false) }
+            runCatching {
+                networkCollector.refreshIfNeeded(
+                    force = false,
+                    expectedGeneration = opGen,
+                    generationProvider = { generation.get() }
+                )
+            }
         }
 
         return getCoverage()
@@ -236,6 +242,12 @@ class LiveWatchManager private constructor(
     }
 
     fun getTrafficSummary(windowDays: Long): WatchTrafficSummary {
+        val opGen = generation.get()
+        networkCollector.refreshIfNeeded(
+            force = false,
+            expectedGeneration = opGen,
+            generationProvider = { generation.get() }
+        )
         return networkCollector.getTrafficSummary(windowDays)
     }
 

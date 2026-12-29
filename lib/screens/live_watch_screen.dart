@@ -578,7 +578,7 @@ class _UsageAccessDisclosureCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Usage Access lets We-Secure read app activity history and per-app network traffic totals. All records stay locally on your device. If you decline, hardware checks and manual audit review still work.',
+              'Usage Access lets We-Secure read app activity history and per-app network traffic totals. Detailed activity is kept locally for up to 7 days (max 10,000 rows) and traffic summaries up to 14 days, subject to your retention setting. If you decline, hardware checks and manual audit review still work.',
             ),
             const SizedBox(height: 12),
             Wrap(

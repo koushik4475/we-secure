@@ -974,7 +974,7 @@ class WeSecureController extends ChangeNotifier {
 
   Future<void> startVisibleWatch() async {
     if (_disposed) return;
-    final generation = _watchGeneration;
+    final generation = ++_watchGeneration;
     _isWatchVisible = true;
     notifyListeners();
 
@@ -996,19 +996,20 @@ class WeSecureController extends ChangeNotifier {
     } catch (_) {
       // Continue loading cached data even if foreground watch start fails.
     }
-    if (!_disposed) {
+    if (!_disposed && generation == _watchGeneration) {
       await refreshLiveWatchData();
     }
   }
 
   Future<void> stopVisibleWatch() async {
+    final generation = ++_watchGeneration;
     _isWatchVisible = false;
     await _hardwareSub?.cancel();
     _hardwareSub = null;
     notifyListeners();
     try {
       final coverage = await _bridge.stopVisibleWatch();
-      if (!_disposed) {
+      if (!_disposed && generation == _watchGeneration) {
         _watchCoverage = coverage;
         notifyListeners();
       }

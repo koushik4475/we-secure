@@ -93,6 +93,7 @@ class HardwareMonitor(private val context: Context) {
 
     @Volatile private var running = false
     @Volatile private var listener: ((HardwareChangeEvent) -> Unit)? = null
+    @Volatile private var sessionId = 0
     @Volatile private var activeUsbCount = 0
     @Volatile private var activeAudioCount = 0
     @Volatile private var lastStatus = WatchStatusCode.AVAILABLE
@@ -120,9 +121,11 @@ class HardwareMonitor(private val context: Context) {
     fun recentEvents(): List<HardwareChangeEvent> = buffer.snapshot()
 
     fun start(): List<HardwareChangeEvent> {
+        val sid: Int
         synchronized(lock) {
             if (running) return emptyList()
             running = true
+            sid = ++sessionId
         }
 
         val initialEvents = mutableListOf<HardwareChangeEvent>()
@@ -184,7 +187,7 @@ class HardwareMonitor(private val context: Context) {
         val currentListener = listener
         if (currentListener != null) {
             for (ev in initialEvents) {
-                mainHandler.post { if (running) currentListener.invoke(ev) }
+                mainHandler.post { if (running && sessionId == sid) currentListener.invoke(ev) }
             }
         }
         return initialEvents
@@ -193,6 +196,7 @@ class HardwareMonitor(private val context: Context) {
     fun stop() {
         synchronized(lock) {
             running = false
+            sessionId++
             usbReceiver?.let { receiver ->
                 runCatching { context.unregisterReceiver(receiver) }
             }
@@ -294,10 +298,11 @@ class HardwareMonitor(private val context: Context) {
 
     private fun emitEvent(event: HardwareChangeEvent) {
         val buffered = buffer.push(event)
+        val sid = sessionId
         if (!running) return
         val currentListener = listener ?: return
         mainHandler.post {
-            if (running) {
+            if (running && sessionId == sid) {
                 currentListener.invoke(buffered)
             }
         }

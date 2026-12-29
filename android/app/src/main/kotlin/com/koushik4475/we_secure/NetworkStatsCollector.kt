@@ -50,8 +50,16 @@ class NetworkStatsCollector(
         val appLabel: String,
         val uid: Int,
         val installIdentity: String,
-        val unique: Boolean
+        val unique: Boolean,
+        val firstInstallTimeMs: Long
     )
+
+    @Volatile
+    private var cachedMissingDays: Map<Long, List<String>> = emptyMap()
+    @Volatile
+    private var cachedRefreshStatus: WatchStatusCode = WatchStatusCode.AVAILABLE
+    @Volatile
+    private var cachedGapReason: String? = null
 
     fun isSupported(): Boolean =
         runCatching { context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager != null }
@@ -69,20 +77,29 @@ class NetworkStatsCollector(
         }
     }
 
-    internal fun refreshIfNeeded(force: Boolean = false, nowMs: Long = System.currentTimeMillis()): NetworkRefreshResult {
+    internal fun refreshIfNeeded(
+        force: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+        expectedGeneration: Long = 0L,
+        generationProvider: () -> Long = { 0L }
+    ): NetworkRefreshResult {
         val lastRefresh = db.getLiveWatchLastRefreshMs()
         if (!force && lastRefresh != null && nowMs >= lastRefresh && (nowMs - lastRefresh) < REFRESH_COOLDOWN_MS) {
             return NetworkRefreshResult(
-                status = WatchStatusCode.AVAILABLE,
-                missingIntervals = emptyList(),
-                gapReason = null,
+                status = cachedRefreshStatus,
+                missingIntervals = cachedMissingDays.values.flatten(),
+                gapReason = cachedGapReason,
                 reviewRows = emptyList()
             )
         }
-        return refresh(nowMs)
+        return refresh(nowMs, expectedGeneration, generationProvider)
     }
 
-    internal fun refresh(nowMs: Long = System.currentTimeMillis()): NetworkRefreshResult {
+    internal fun refresh(
+        nowMs: Long = System.currentTimeMillis(),
+        expectedGeneration: Long = 0L,
+        generationProvider: () -> Long = { 0L }
+    ): NetworkRefreshResult {
         val usageAccessGranted = usageStatsCollector.isUsageAccessGranted()
         if (!usageAccessGranted) {
             return NetworkRefreshResult(
@@ -127,7 +144,9 @@ class NetworkStatsCollector(
 
         val identitiesByUid = buildPackageIdentitiesByUid()
         val missingIntervals = mutableListOf<String>()
+        val missingByDay = LinkedHashMap<Long, MutableList<String>>()
         val collectedRows = mutableListOf<WeSecureDatabase.WatchTrafficSummaryRow>()
+        val collectedById = LinkedHashMap<String, WeSecureDatabase.WatchTrafficSummaryRow>()
 
         // Distinct, non-overlapping completed UTC day intervals (excluding today)
         val networkTypes = listOf(
@@ -144,7 +163,9 @@ class NetworkStatsCollector(
                 val bucketsResult = queryNetworkDay(nsm, androidNetType, dayStartMs, dayEndMs)
                 if (bucketsResult == null) {
                     anyError = true
-                    missingIntervals.add("${formatUtcDate(dayStartMs)} ($netLabel)")
+                    val label = "${formatUtcDate(dayStartMs)} ($netLabel)"
+                    missingIntervals.add(label)
+                    missingByDay.getOrPut(dayStartMs) { mutableListOf() }.add(label)
                     continue
                 }
 
@@ -158,17 +179,35 @@ class NetworkStatsCollector(
                         appLabel = "UID $uid",
                         uid = uid,
                         installIdentity = "current_user:$uid:unknown",
-                        unique = false
+                        unique = false,
+                        firstInstallTimeMs = 0L
                     )
+                    if (identity.firstInstallTimeMs > 0L && dayEndMs <= identity.firstInstallTimeMs) {
+                        continue
+                    }
 
                     val rowId = "${dayStartMs}_${identity.packageName}_$netLabel"
-                    val priorSamples = (existingRows + collectedRows).filter {
-                        it.packageName == identity.packageName &&
-                            it.networkType == netLabel &&
-                            it.utcDayMs < dayStartMs &&
-                            it.installIdentity == identity.installIdentity &&
-                            it.status == WatchStatusCode.AVAILABLE
-                    }.map { it.txBytes }
+                    val mergedById = HashMap<String, WeSecureDatabase.WatchTrafficSummaryRow>(existingById.size + collectedById.size)
+                    mergedById.putAll(existingById)
+                    mergedById.putAll(collectedById)
+
+                    // Require 7 preceding consecutive comparable UTC days for baseline.
+                    val priorSamples = (1..TrafficReviewClassifier.MIN_SAMPLES).mapNotNull { offset ->
+                        val priorDayMs = dayStartMs - offset.toLong() * DAY_MS
+                        if (identity.firstInstallTimeMs > 0L && (priorDayMs + DAY_MS) <= identity.firstInstallTimeMs) {
+                            return@mapNotNull null
+                        }
+                        val priorId = "${priorDayMs}_${identity.packageName}_$netLabel"
+                        val priorRow = mergedById[priorId]
+                        if (priorRow != null &&
+                            priorRow.installIdentity == identity.installIdentity &&
+                            priorRow.status == WatchStatusCode.AVAILABLE
+                        ) {
+                            priorRow.txBytes
+                        } else {
+                            null
+                        }
+                    }
 
                     val median = computeMedian(priorSamples)
                     val sampleCount = priorSamples.size
@@ -188,27 +227,36 @@ class NetworkStatsCollector(
                         )
                     )
 
-                    collectedRows.add(
-                        WeSecureDatabase.WatchTrafficSummaryRow(
-                            id = rowId,
-                            utcDayMs = dayStartMs,
-                            packageName = identity.packageName,
-                            appLabel = identity.appLabel,
-                            profileScope = "current_user",
-                            installIdentity = identity.installIdentity,
-                            networkType = netLabel,
-                            txBytes = tx,
-                            rxBytes = rx,
-                            medianBytes = median,
-                            sampleCount = sampleCount.toLong(),
-                            classification = classification,
-                            status = WatchStatusCode.AVAILABLE,
-                            gapReason = if (clockDiscontinuity) "Clock discontinuity detected" else null,
-                            updatedAtMs = nowMs
-                        )
+                    val row = WeSecureDatabase.WatchTrafficSummaryRow(
+                        id = rowId,
+                        utcDayMs = dayStartMs,
+                        packageName = identity.packageName,
+                        appLabel = identity.appLabel,
+                        profileScope = "current_user",
+                        installIdentity = identity.installIdentity,
+                        networkType = netLabel,
+                        txBytes = tx,
+                        rxBytes = rx,
+                        medianBytes = median,
+                        sampleCount = sampleCount.toLong(),
+                        classification = classification,
+                        status = WatchStatusCode.AVAILABLE,
+                        gapReason = if (clockDiscontinuity) "Clock discontinuity detected" else null,
+                        updatedAtMs = nowMs
                     )
+                    collectedRows.add(row)
+                    collectedById[rowId] = row
                 }
             }
+        }
+
+        if (generationProvider() != expectedGeneration) {
+            return NetworkRefreshResult(
+                status = WatchStatusCode.PAUSED,
+                missingIntervals = emptyList(),
+                gapReason = "Watch history cleared during refresh",
+                reviewRows = emptyList()
+            )
         }
 
         if (collectedRows.isNotEmpty()) {
@@ -227,6 +275,9 @@ class NetworkStatsCollector(
             anyError -> "Some network stat intervals could not be queried"
             else -> null
         }
+        cachedMissingDays = missingByDay
+        cachedRefreshStatus = status
+        cachedGapReason = gapReason
         val reviewRows = collectedRows.filter { it.classification == WatchClassification.REVIEW }
         return NetworkRefreshResult(
             status = status,
@@ -255,6 +306,17 @@ class NetworkStatsCollector(
         var totalRx = 0L
         var reviewCount = 0L
 
+        val retentionDays = db.getDataRetentionDays()
+        val windowMissingIntervals = mutableListOf<String>()
+        if (!usageStatsCollector.isUsageAccessGranted()) {
+            windowMissingIntervals.add("Usage Access not granted (app activity and network intervals unavailable)")
+        }
+        for ((dayStartMs, labels) in cachedMissingDays) {
+            if (dayStartMs in windowStartMs until windowEndMs) {
+                windowMissingIntervals.addAll(labels)
+            }
+        }
+
         for ((key, pkgRows) in grouped) {
             val (pkgName, netType) = key
             val latest = pkgRows.maxByOrNull { it.utcDayMs } ?: continue
@@ -281,10 +343,16 @@ class NetworkStatsCollector(
 
             val explanation = when (effectiveClassification) {
                 WatchClassification.REVIEW ->
-                    "Transmit traffic (${formatMib(latest.txBytes)}) exceeded 5x baseline median (${formatMib(latest.medianBytes)}) across ${latest.sampleCount} prior days."
+                    if (clampedDays > 1L) {
+                        "Transmit traffic (${formatMib(latest.txBytes)} on latest day; ${formatMib(sumTx)} over ${clampedDays}d) exceeded 5x baseline median (${formatMib(latest.medianBytes)}) across ${latest.sampleCount} consecutive prior days."
+                    } else {
+                        "Transmit traffic (${formatMib(latest.txBytes)}) exceeded 5x baseline median (${formatMib(latest.medianBytes)}) across ${latest.sampleCount} consecutive prior days."
+                    }
                 WatchClassification.HISTORY ->
-                    if (latest.sampleCount < TrafficReviewClassifier.MIN_SAMPLES) {
-                        "Building baseline (${latest.sampleCount}/${TrafficReviewClassifier.MIN_SAMPLES} completed days)."
+                    if (retentionDays < 8) {
+                        "Data retention is set to $retentionDays days, which prevents a 7-day baseline (increase retention to 30+ days in Settings)."
+                    } else if (latest.sampleCount < TrafficReviewClassifier.MIN_SAMPLES) {
+                        "Building baseline (${latest.sampleCount}/${TrafficReviewClassifier.MIN_SAMPLES} consecutive completed days)."
                     } else {
                         "Within expected baseline (${formatMib(latest.medianBytes)} median)."
                     }
@@ -332,7 +400,7 @@ class NetworkStatsCollector(
             totalRxBytes = totalRx,
             reviewCount = reviewCount,
             apps = sortedApps,
-            missingIntervals = refreshResult.missingIntervals,
+            missingIntervals = windowMissingIntervals.distinct(),
             status = refreshResult.status,
             source = "network_stats",
             profileScope = "current_user",
@@ -425,7 +493,8 @@ class NetworkStatsCollector(
                     appLabel = label,
                     uid = uid,
                     installIdentity = "current_user:$uid:${pkg.packageName}:${pkg.firstInstallTime}:$certHash",
-                    unique = true
+                    unique = true,
+                    firstInstallTimeMs = pkg.firstInstallTime
                 )
             } else {
                 // Shared UIDs grouped without single-app accusation (unique = false)
@@ -439,7 +508,8 @@ class NetworkStatsCollector(
                     appLabel = "Shared UID (${labels.joinToString(", ")}$suffix)",
                     uid = uid,
                     installIdentity = "current_user:$uid:shared:${pkgList.map { it.packageName }.sorted().joinToString(",")}",
-                    unique = false
+                    unique = false,
+                    firstInstallTimeMs = pkgList.minOfOrNull { it.firstInstallTime } ?: 0L
                 )
             }
         }
