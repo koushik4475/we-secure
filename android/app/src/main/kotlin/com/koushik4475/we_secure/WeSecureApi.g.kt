@@ -1406,6 +1406,8 @@ interface WeSecureHostApi {
   fun openUsageAccessSettings(callback: (Result<Boolean>) -> Unit)
   fun openPrivacyDashboard(callback: (Result<Boolean>) -> Unit)
   fun openAppDataUsage(packageName: String, callback: (Result<Boolean>) -> Unit)
+  fun consumePendingRoute(callback: (Result<String?>) -> Unit)
+  fun consumeScreenCaptureNotice(callback: (Result<String?>) -> Unit)
 
   companion object {
     /** The codec used by WeSecureHostApi. */
@@ -2247,6 +2249,42 @@ interface WeSecureHostApi {
             val args = message as List<Any?>
             val packageNameArg = args[0] as String
             api.openAppDataUsage(packageNameArg) { result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.consumePendingRoute$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.consumePendingRoute{ result: Result<String?> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(WeSecureApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(WeSecureApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.we_secure.WeSecureHostApi.consumeScreenCaptureNotice$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.consumeScreenCaptureNotice{ result: Result<String?> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(WeSecureApiPigeonUtils.wrapError(error))

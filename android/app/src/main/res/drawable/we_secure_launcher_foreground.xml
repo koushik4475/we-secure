@@ -3,22 +3,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#142A43"
-        android:pathData="M54,13 L86,25 L86,49 C86,68 73,84 54,95 C35,84 22,68 22,49 L22,25 Z" />
+    <!-- Outer Sentinel Hexagon within 66dp adaptive safe zone (x=29.75..78.25, y=26..82) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,13 L86,25 L86,49 C86,68 73,84 54,95 C35,84 22,68 22,49 L22,25 Z"
-        android:strokeColor="#42E7F5"
+        android:pathData="M54,26 L78.25,40 L78.25,68 L54,82 L29.75,68 L29.75,40 Z"
+        android:strokeColor="#FBBF24"
         android:strokeLineJoin="round"
-        android:strokeWidth="4" />
+        android:strokeWidth="3.6" />
+    <!-- Precision white optical iris ring -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M35,53 L46,65 L54,46 L63,65 L74,53"
-        android:strokeColor="#C4FF63"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:strokeWidth="6" />
-    <path android:fillColor="#42E7F5" android:pathData="M54,34m-2.5,0a2.5,2.5 0,1 0,5 0a2.5,2.5 0,1 0,-5 0" />
-    <path android:fillColor="#C4FF63" android:pathData="M77,45m-2,0a2,2 0,1 0,4 0a2,2 0,1 0,-4 0" />
+        android:pathData="M54,39.5 A14.5,14.5 0 1,1 53.99,39.5 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.6" />
+    <!-- Glowing amber-gold sentinel core -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M54,48.2 A5.8,5.8 0 1,1 53.99,48.2 Z" />
 </vector>

@@ -68,6 +68,8 @@ abstract class WeSecureBridge {
   Future<bool> openUsageAccessSettings();
   Future<bool> openPrivacyDashboard();
   Future<bool> openAppDataUsage(String packageName);
+  Future<String?> consumePendingRoute();
+  Future<String?> consumeScreenCaptureNotice();
   Stream<ScanProgressEvent> streamProgress();
   Stream<UpdateInstallProgress> streamUpdateProgress();
   Stream<HardwareChangeEvent> streamHardwareChanges();
@@ -257,6 +259,13 @@ class PigeonWeSecureBridge implements WeSecureBridge {
       _hostApi.openAppDataUsage(packageName);
 
   @override
+  Future<String?> consumePendingRoute() => _hostApi.consumePendingRoute();
+
+  @override
+  Future<String?> consumeScreenCaptureNotice() =>
+      _hostApi.consumeScreenCaptureNotice();
+
+  @override
   Stream<ScanProgressEvent> streamProgress() => api.streamProgress();
 
   @override
@@ -291,6 +300,8 @@ class WeSecureController extends ChangeNotifier {
   bool _discreetNotificationsEnabled = true;
   int _dataRetentionDays = 30;
   String? _errorMessage;
+  String? _screenCaptureNotice;
+  String? _pendingRoute;
 
   ScanSummary? _latestScan;
   ScanSummary? _latestCompletedScan;
@@ -329,6 +340,8 @@ class WeSecureController extends ChangeNotifier {
   bool get discreetNotificationsEnabled => _discreetNotificationsEnabled;
   int get dataRetentionDays => _dataRetentionDays;
   String? get errorMessage => _errorMessage;
+  String? get screenCaptureNotice => _screenCaptureNotice;
+  String? get pendingRoute => _pendingRoute;
 
   ScanSummary? get latestScan => _latestScan;
   ScanSummary? get latestCompletedScan => _latestCompletedScan;
@@ -371,6 +384,18 @@ class WeSecureController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void dismissScreenCaptureNotice() {
+    if (_screenCaptureNotice == null) return;
+    _screenCaptureNotice = null;
+    notifyListeners();
+  }
+
+  void clearPendingRoute() {
+    if (_pendingRoute == null) return;
+    _pendingRoute = null;
+    notifyListeners();
+  }
+
   int _loadGeneration = 0;
 
   Future<void> loadAll() async {
@@ -392,6 +417,8 @@ class WeSecureController extends ChangeNotifier {
         _bridge.getScreenShieldEnabled(),
         _bridge.getDiscreetNotificationsEnabled(),
         _bridge.getDataRetentionDays(),
+        _bridge.consumePendingRoute(),
+        _bridge.consumeScreenCaptureNotice(),
       ]);
 
       if (_disposed || generation != _loadGeneration) return;
@@ -410,6 +437,14 @@ class WeSecureController extends ChangeNotifier {
       _screenShieldEnabled = results[8] as bool;
       _discreetNotificationsEnabled = results[9] as bool;
       _dataRetentionDays = results[10] as int;
+      final pendingRoute = results[11] as String?;
+      if (pendingRoute != null && pendingRoute.isNotEmpty) {
+        _pendingRoute = pendingRoute;
+      }
+      final captureNotice = results[12] as String?;
+      if (captureNotice != null && captureNotice.isNotEmpty) {
+        _screenCaptureNotice = captureNotice;
+      }
 
       if (_latestCompletedScan != null) {
         final rawFindings = await _bridge.getFindings(_latestCompletedScan!.id);
@@ -1167,6 +1202,8 @@ class WeSecureController extends ChangeNotifier {
       _hardwareEvents = const [];
       _incidentWindowDays = 1;
       _usageAccessDisclosureDismissed = false;
+      _screenCaptureNotice = null;
+      _pendingRoute = null;
       await loadAll();
     } catch (_) {
       _errorMessage = 'Could not delete local app data. Please try again.';
@@ -1199,6 +1236,14 @@ class WeSecureController extends ChangeNotifier {
       _discreetNotificationsEnabled =
           await _bridge.getDiscreetNotificationsEnabled();
       _dataRetentionDays = await _bridge.getDataRetentionDays();
+      final pendingRoute = await _bridge.consumePendingRoute();
+      if (pendingRoute != null && pendingRoute.isNotEmpty) {
+        _pendingRoute = pendingRoute;
+      }
+      final captureNotice = await _bridge.consumeScreenCaptureNotice();
+      if (captureNotice != null && captureNotice.isNotEmpty) {
+        _screenCaptureNotice = captureNotice;
+      }
 
       if (_updateInstallProgress?.needsInstallPermission == true) {
         final canInstall = await _bridge.canRequestPackageInstalls();

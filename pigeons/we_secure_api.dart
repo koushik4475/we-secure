@@ -672,6 +672,12 @@ abstract class WeSecureHostApi {
 
   @async
   bool openAppDataUsage(String packageName);
+
+  @async
+  String? consumePendingRoute();
+
+  @async
+  String? consumeScreenCaptureNotice();
 }
 
 @EventChannelApi()

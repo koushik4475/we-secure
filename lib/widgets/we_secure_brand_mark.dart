@@ -1,6 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
-/// A crisp, resolution-independent shield mark shared by the onboarding UI.
+/// Crisp resolution-independent Sentinel Aperture brand mark for We-Secure.
 class WeSecureBrandMark extends StatelessWidget {
   const WeSecureBrandMark({super.key, this.size = 56});
 
@@ -26,6 +28,7 @@ class _BrandMarkPainter extends CustomPainter {
     canvas.save();
     canvas.scale(scale);
 
+    // Matte obsidian rounded tile (#141418 -> #070709)
     final tile = RRect.fromRectAndRadius(
       const Rect.fromLTWH(2, 2, 104, 104),
       const Radius.circular(27),
@@ -36,54 +39,56 @@ class _BrandMarkPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF173452), Color(0xFF071321)],
+          colors: [Color(0xFF141418), Color(0xFF070709)],
         ).createShader(const Rect.fromLTWH(0, 0, 108, 108)),
     );
 
-    final shield = Path()
-      ..moveTo(54, 13)
-      ..cubicTo(66, 20, 76, 23, 86, 25)
-      ..lineTo(86, 49)
-      ..cubicTo(86, 68, 73, 84, 54, 95)
-      ..cubicTo(35, 84, 22, 68, 22, 49)
-      ..lineTo(22, 25)
-      ..cubicTo(32, 23, 42, 20, 54, 13)
-      ..close();
+    const center = Offset(54, 54);
+    const hexRadius = 32.5;
+    final hexagon = Path();
+    for (var i = 0; i < 6; i++) {
+      final angle = (math.pi / 3.0) * i - (math.pi / 2.0);
+      final pt = Offset(
+        center.dx + hexRadius * math.cos(angle),
+        center.dy + hexRadius * math.sin(angle),
+      );
+      if (i == 0) {
+        hexagon.moveTo(pt.dx, pt.dy);
+      } else {
+        hexagon.lineTo(pt.dx, pt.dy);
+      }
+    }
+    hexagon.close();
+
+    final goldGradient = const LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [Color(0xFFFBBF24), Color(0xFFD97706)],
+    ).createShader(const Rect.fromLTWH(20, 20, 68, 68));
+
+    // Amber-gold sentinel hexagon frame
     canvas.drawPath(
-      shield,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF214B69), Color(0xFF102039)],
-        ).createShader(const Rect.fromLTWH(20, 13, 68, 82)),
-    );
-    canvas.drawPath(
-      shield,
+      hexagon,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5
+        ..strokeWidth = 4.2
         ..strokeJoin = StrokeJoin.round
-        ..color = const Color(0xFF42E7F5),
+        ..shader = goldGradient,
     );
 
-    final signal = Path()
-      ..moveTo(35, 53)
-      ..lineTo(46, 65)
-      ..lineTo(54, 46)
-      ..lineTo(63, 65)
-      ..lineTo(74, 53);
-    canvas.drawPath(
-      signal,
+    // Crisp titanium-white optical aperture ring
+    canvas.drawCircle(
+      center,
+      16.8,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 5.5
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = const Color(0xFFC4FF63),
+        ..strokeWidth = 4.2
+        ..color = const Color(0xFFFFFFFF),
     );
-    canvas.drawCircle(const Offset(54, 34), 2.5, Paint()..color = const Color(0xFF42E7F5));
-    canvas.drawCircle(const Offset(77, 45), 2, Paint()..color = const Color(0xFFC4FF63));
+
+    // Warm amber-gold center iris
+    canvas.drawCircle(center, 6.8, Paint()..shader = goldGradient);
+
     canvas.restore();
   }
 

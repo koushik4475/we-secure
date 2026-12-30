@@ -25,6 +25,10 @@ class AuditCoordinator private constructor(private val context: Application) {
         private const val WATCH_NOTICE_BASE = 100
         private val TWELVE_HOURS_MS = TimeUnit.HOURS.toMillis(12)
 
+        const val EXTRA_NAV_ROUTE = "we_secure_nav_route"
+        const val ROUTE_ALERTS = "alerts"
+        const val ROUTE_LIVE_WATCH = "live_watch"
+
         @Volatile private var instance: AuditCoordinator? = null
         fun get(context: Context) = instance ?: synchronized(this) {
             instance ?: AuditCoordinator(context.applicationContext as Application).also { instance = it }
@@ -355,7 +359,7 @@ class AuditCoordinator private constructor(private val context: Application) {
         val open = PendingIntent.getActivity(
             context,
             NOTICE,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_NAV_ROUTE, ROUTE_ALERTS),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val discreet = runCatching { db.isDiscreetNotificationsEnabled() }.getOrDefault(false)
@@ -388,7 +392,7 @@ class AuditCoordinator private constructor(private val context: Application) {
         val open = PendingIntent.getActivity(
             context,
             WATCH_NOTICE_BASE,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).putExtra(EXTRA_NAV_ROUTE, ROUTE_LIVE_WATCH),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val discreet = runCatching { db.isDiscreetNotificationsEnabled() }.getOrDefault(true)

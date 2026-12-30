@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -20,6 +21,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.function.Consumer
 
 class MainActivity : FlutterActivity(), WeSecureHostApi {
@@ -47,6 +49,27 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
     private var pendingWatchCallback: ((Result<WatchStatus>) -> Unit)? = null
     private var capture: Activity.ScreenCaptureCallback? = null
     private var recording: Consumer<Int>? = null
+    private val pendingNavRoute = AtomicReference<String?>(null)
+    private val screenCaptureNotice = AtomicReference<String?>(null)
+
+    private fun captureNavRoute(intent: Intent?) {
+        val route = intent?.getStringExtra(AuditCoordinator.EXTRA_NAV_ROUTE)
+        if (!route.isNullOrBlank()) {
+            pendingNavRoute.set(route)
+            intent.removeExtra(AuditCoordinator.EXTRA_NAV_ROUTE)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureNavRoute(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureNavRoute(intent)
+    }
 
     private fun <T> background(callback: (Result<T>) -> Unit, task: () -> T) {
         coordinator.queue.execute {
@@ -178,14 +201,18 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
         super.onStart()
         if (Build.VERSION.SDK_INT >= 34) {
             val cb = Activity.ScreenCaptureCallback {
-                Toast.makeText(this, "Screenshot attempt detected on We-Secure", Toast.LENGTH_LONG).show()
+                val msg = "Screenshot attempt detected on We-Secure"
+                screenCaptureNotice.set(msg)
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
             }
             runCatching { registerScreenCaptureCallback(mainExecutor, cb); capture = cb }
         }
         if (Build.VERSION.SDK_INT >= 35) {
             val cb = Consumer<Int> { state ->
                 if (state == WindowManager.SCREEN_RECORDING_STATE_VISIBLE) {
-                    Toast.makeText(this, "We-Secure is visible in a screen recording", Toast.LENGTH_LONG).show()
+                    val msg = "We-Secure is visible in a screen recording"
+                    screenCaptureNotice.set(msg)
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 }
             }
             runCatching {
@@ -565,5 +592,13 @@ class MainActivity : FlutterActivity(), WeSecureHostApi {
                 true
             }
         )
+    }
+
+    override fun consumePendingRoute(callback: (Result<String?>) -> Unit) {
+        callback(Result.success(pendingNavRoute.getAndSet(null)))
+    }
+
+    override fun consumeScreenCaptureNotice(callback: (Result<String?>) -> Unit) {
+        callback(Result.success(screenCaptureNotice.getAndSet(null)))
     }
 }

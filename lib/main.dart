@@ -11,6 +11,7 @@ import 'screens/scan_progress_screen.dart';
 import 'screens/settings_screen.dart';
 import 'state/we_secure_controller.dart';
 import 'theme/app_theme.dart';
+import 'widgets/we_secure_brand_mark.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -114,9 +115,27 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with RestorationMixin {
   final RestorableInt _selectedIndex = RestorableInt(0);
+  bool _routeDispatchScheduled = false;
 
   @override
   String get restorationId => 'main_shell';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerChanged);
+    _schedulePendingRouteCheck();
+  }
+
+  @override
+  void didUpdateWidget(covariant MainShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+    }
+    _schedulePendingRouteCheck();
+  }
 
   @override
   void restoreState(RestorationBucket? oldBucket, bool initialRestore) {
@@ -125,8 +144,32 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
     _selectedIndex.dispose();
     super.dispose();
+  }
+
+  void _onControllerChanged() {
+    _schedulePendingRouteCheck();
+  }
+
+  void _schedulePendingRouteCheck() {
+    if (_routeDispatchScheduled || widget.controller.pendingRoute == null) {
+      return;
+    }
+    _routeDispatchScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _routeDispatchScheduled = false;
+      if (!mounted) return;
+      final route = widget.controller.pendingRoute;
+      if (route == null) return;
+      widget.controller.clearPendingRoute();
+      if (route == 'alerts') {
+        setState(() => _selectedIndex.value = 3);
+      } else if (route == 'live_watch') {
+        _openLiveWatch();
+      }
+    });
   }
 
   void _quickLeave() {
@@ -191,7 +234,19 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_titles[_selectedIndex.value]),
+        title: Row(
+          children: [
+            const WeSecureBrandMark(size: 26),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _titles[_selectedIndex.value],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: [
           Semantics(
             button: true,
@@ -206,6 +261,20 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
       ),
       body: Column(
         children: [
+          if (widget.controller.screenCaptureNotice != null)
+            MaterialBanner(
+              leading: Icon(
+                Icons.screenshot_monitor_outlined,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              content: Text(widget.controller.screenCaptureNotice!),
+              actions: [
+                TextButton(
+                  onPressed: widget.controller.dismissScreenCaptureNotice,
+                  child: const Text('Dismiss'),
+                ),
+              ],
+            ),
           if (widget.controller.errorMessage != null)
             MaterialBanner(
               content: Text(widget.controller.errorMessage!),

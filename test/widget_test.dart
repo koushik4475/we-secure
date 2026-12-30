@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:we_secure/bridge/we_secure_api.g.dart';
 import 'package:we_secure/main.dart';
 import 'package:we_secure/state/we_secure_controller.dart';
+import 'package:we_secure/widgets/we_secure_brand_mark.dart';
 
 class FakeWeSecureBridge implements WeSecureBridge {
   bool firstRunAcknowledged = false;
@@ -37,6 +38,8 @@ class FakeWeSecureBridge implements WeSecureBridge {
   (String, String, WatchReviewAction)? lastTrafficReview;
   bool deleteWatchHistoryCalled = false;
   bool? lastBackgroundWatchSummaries;
+  String? pendingRoute;
+  String? screenCaptureNotice;
 
   WatchCoverage watchCoverage = WatchCoverage(
     usageAccessGranted: false,
@@ -579,6 +582,20 @@ class FakeWeSecureBridge implements WeSecureBridge {
   Future<bool> openAppDataUsage(String packageName) async {
     lastOpenedAppDataUsagePackage = packageName;
     return true;
+  }
+
+  @override
+  Future<String?> consumePendingRoute() async {
+    final route = pendingRoute;
+    pendingRoute = null;
+    return route;
+  }
+
+  @override
+  Future<String?> consumeScreenCaptureNotice() async {
+    final notice = screenCaptureNotice;
+    screenCaptureNotice = null;
+    return notice;
   }
 
   @override
@@ -1685,6 +1702,143 @@ void main() {
       await tester.tap(find.text('Moved to foreground'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'consumePendingRoute routes alerts to Alerts tab and clears pendingRoute',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()
+        ..firstRunAcknowledged = true
+        ..pendingRoute = 'alerts';
+
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(controller.pendingRoute, isNull);
+      expect(find.text('Alerts'), findsWidgets);
+      final navBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+      expect(navBar.selectedIndex, 3);
+    },
+  );
+
+  testWidgets(
+    'consumePendingRoute routes live_watch to Live Watch screen',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()
+        ..firstRunAcknowledged = true
+        ..pendingRoute = 'live_watch';
+
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(controller.pendingRoute, isNull);
+      expect(find.text('Live Watch'), findsWidgets);
+      expect(bridge.startVisibleWatchCalled, isTrue);
+    },
+  );
+
+  testWidgets(
+    'consumeScreenCaptureNotice shows dismissible MaterialBanner',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()
+        ..firstRunAcknowledged = true
+        ..screenCaptureNotice = 'Screenshot attempt detected on We-Secure';
+
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Screenshot attempt detected on We-Secure'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Dismiss'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Screenshot attempt detected on We-Secure'),
+        findsNothing,
+      );
+      expect(controller.screenCaptureNotice, isNull);
+    },
+  );
+
+  testWidgets(
+    'SettingsScreen shows inline Scope & Limitations and opens Privacy Policy',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()..firstRunAcknowledged = true;
+
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Scope & Limitations'), 200);
+      expect(find.text('Scope & Limitations'), findsOneWidget);
+      expect(
+        find.textContaining('cannot detect all malware or system-level threats'),
+        findsOneWidget,
+      );
+
+      await tester.scrollUntilVisible(find.text('View Privacy Policy'), 100);
+      await tester.ensureVisible(find.text('View Privacy Policy'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View Privacy Policy'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('We-Secure Privacy Policy'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    '320dp width with 200% font scale renders MainShell AppBar with WeSecureBrandMark without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final bridge = FakeWeSecureBridge()..firstRunAcknowledged = true;
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: WeSecureApp(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(WeSecureBrandMark), findsOneWidget);
     },
   );
 }
