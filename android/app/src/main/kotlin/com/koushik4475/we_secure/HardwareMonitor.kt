@@ -101,6 +101,7 @@ class HardwareMonitor(private val context: Context) {
 
     private var usbReceiver: BroadcastReceiver? = null
     private var audioCallback: AudioDeviceCallback? = null
+    private val knownAudioDeviceIds = HashSet<Int>()
 
     fun setListener(onEvent: ((HardwareChangeEvent) -> Unit)?) {
         listener = onEvent
@@ -170,6 +171,10 @@ class HardwareMonitor(private val context: Context) {
                     initialEvents.add(event)
                 }
                 synchronized(lock) {
+                    knownAudioDeviceIds.clear()
+                    for (device in devices) {
+                        knownAudioDeviceIds.add(device.id)
+                    }
                     if (running) registerAudioCallbackLocked(audioManager)
                 }
             } else {
@@ -209,6 +214,7 @@ class HardwareMonitor(private val context: Context) {
                 }
             }
             audioCallback = null
+            knownAudioDeviceIds.clear()
         }
     }
 
@@ -272,7 +278,9 @@ class HardwareMonitor(private val context: Context) {
         val cb = object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
                 if (!running) return
-                val filtered = addedDevices.filter { isIncludedAudioDevice(it) }
+                val filtered = synchronized(lock) {
+                    addedDevices.filter { isIncludedAudioDevice(it) && knownAudioDeviceIds.add(it.id) }
+                }
                 if (filtered.isEmpty()) return
                 refreshAudioCount(audioManager)
                 val now = System.currentTimeMillis()
@@ -283,7 +291,9 @@ class HardwareMonitor(private val context: Context) {
 
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
                 if (!running) return
-                val filtered = removedDevices.filter { isIncludedAudioDevice(it) }
+                val filtered = synchronized(lock) {
+                    removedDevices.filter { isIncludedAudioDevice(it) && knownAudioDeviceIds.remove(it.id) }
+                }
                 if (filtered.isEmpty()) return
                 refreshAudioCount(audioManager)
                 val now = System.currentTimeMillis()

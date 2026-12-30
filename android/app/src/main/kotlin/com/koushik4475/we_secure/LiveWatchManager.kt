@@ -91,13 +91,15 @@ class LiveWatchManager private constructor(
         runCatching { hardwareMonitor.start() }
         runCatching { cameraMonitor.start() }
 
+        runCatching { pollUsageOnce(opGen) }
+
         pollFuture?.cancel(false)
         pollFuture = scheduler.scheduleWithFixedDelay(
             {
                 if (!visibleWatchRunning.get() || generation.get() != opGen) return@scheduleWithFixedDelay
                 pollUsageOnce(opGen)
             },
-            0L,
+            USAGE_POLL_INTERVAL_SECONDS,
             USAGE_POLL_INTERVAL_SECONDS,
             TimeUnit.SECONDS
         )
