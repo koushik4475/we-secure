@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/we_secure_api.g.dart';
 import '../state/we_secure_controller.dart';
+import '../theme/app_theme.dart';
 import 'live_watch_app_detail_screen.dart';
 
 class LiveWatchScreen extends StatefulWidget {
@@ -447,7 +448,7 @@ class _CoverageCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isPaused
                           ? colorScheme.secondaryContainer
-                          : colorScheme.primaryContainer,
+                          : WeSecureSemanticColors.of(context).healthyContainer,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -456,7 +457,7 @@ class _CoverageCard extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                         color: isPaused
                             ? colorScheme.onSecondaryContainer
-                            : colorScheme.onPrimaryContainer,
+                            : WeSecureSemanticColors.of(context).healthy,
                       ),
                     ),
                   ),
@@ -533,18 +534,23 @@ class _CoveragePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final semantic = WeSecureSemanticColors.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: available
-            ? colorScheme.primaryContainer.withValues(alpha: 0.5)
+            ? semantic.healthyContainer
             : colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         '$label: ${available ? 'On' : 'Limited'}',
-        style: Theme.of(context).textTheme.labelSmall,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: available ? semantic.healthy : colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/we_secure_api.g.dart';
 import '../state/we_secure_controller.dart';
+import '../theme/app_theme.dart';
 import 'finding_detail_screen.dart';
 
 class AlertsScreen extends StatefulWidget {
@@ -61,7 +62,14 @@ class _AlertsScreenState extends State<AlertsScreen> {
           for (final finding in findings)
             Card(
               child: ListTile(
-                title: Text(finding.title),
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SeverityBadge(severity: finding.severity, compact: true),
+                    const SizedBox(height: 6),
+                    Text(finding.title),
+                  ],
+                ),
                 subtitle: Text(
                   '${finding.target} • ${finding.status == FindingStatus.trusted ? 'Acknowledged' : finding.status.name}',
                 ),

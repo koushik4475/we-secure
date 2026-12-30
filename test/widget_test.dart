@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:we_secure/bridge/we_secure_api.g.dart';
 import 'package:we_secure/main.dart';
+import 'package:we_secure/screens/home_screen.dart';
+import 'package:we_secure/screens/live_watch_screen.dart';
 import 'package:we_secure/state/we_secure_controller.dart';
+import 'package:we_secure/theme/app_theme.dart';
 import 'package:we_secure/widgets/we_secure_brand_mark.dart';
 
 class FakeWeSecureBridge implements WeSecureBridge {
@@ -1839,6 +1842,107 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(WeSecureBrandMark), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'SettingsScreen switches Appearance and updates controller.themeMode',
+    (tester) async {
+      final bridge = FakeWeSecureBridge()..firstRunAcknowledged = true;
+      final controller = WeSecureController(bridge: bridge);
+      addTearDown(() {
+        controller.dispose();
+        bridge.dispose();
+      });
+
+      await tester.pumpWidget(WeSecureApp(controller: controller));
+      await tester.pumpAndSettle();
+
+      expect(controller.themeMode, ThemeMode.dark);
+
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Appearance'), 200);
+      expect(find.text('Appearance'), findsOneWidget);
+      expect(find.text('Obsidian Dark'), findsOneWidget);
+      expect(find.text('Follow System'), findsOneWidget);
+      expect(find.text('Light'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Follow System'));
+      await tester.tap(find.text('Follow System'));
+      await tester.pumpAndSettle();
+      expect(controller.themeMode, ThemeMode.system);
+
+      await tester.ensureVisible(find.text('Light'));
+      await tester.tap(find.text('Light'));
+      await tester.pumpAndSettle();
+      expect(controller.themeMode, ThemeMode.light);
+
+      await tester.ensureVisible(find.text('Obsidian Dark'));
+      await tester.tap(find.text('Obsidian Dark'));
+      await tester.pumpAndSettle();
+      expect(controller.themeMode, ThemeMode.dark);
+    },
+  );
+
+  testWidgets(
+    'AppTheme.dark() and AppTheme.light() render HomeScreen and LiveWatchScreen at 320dp and 200% font scale without exceptions',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final themeData in [AppTheme.dark(), AppTheme.light()]) {
+        final bridge = FakeWeSecureBridge()
+          ..firstRunAcknowledged = true
+          ..updateInfo = AppUpdateInfo(
+            currentVersion: '1.0.0',
+            latestVersion: '1.1.0',
+            updateAvailable: true,
+            releaseUrl: 'https://github.com/example/we-secure/releases',
+            checkedAtMs: 0,
+          );
+        final controller = WeSecureController(bridge: bridge);
+        await controller.loadAll();
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+            child: MaterialApp(
+              theme: themeData,
+              home: Scaffold(
+                body: HomeScreen(
+                  controller: controller,
+                  onOpenResults: () {},
+                  onOpenLiveWatch: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+            child: MaterialApp(
+              theme: themeData,
+              home: LiveWatchScreen(
+                controller: controller,
+                onQuickLeave: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        controller.dispose();
+        bridge.dispose();
+      }
     },
   );
 }

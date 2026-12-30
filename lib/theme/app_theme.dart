@@ -2,35 +2,153 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/we_secure_api.g.dart';
 
-class AppTheme {
-  static const Color _seedColor = Color(0xFF0F4C5C);
+@immutable
+class WeSecureSemanticColors extends ThemeExtension<WeSecureSemanticColors> {
+  const WeSecureSemanticColors({
+    required this.healthy,
+    required this.healthyContainer,
+    required this.onHealthyContainer,
+  });
 
-  static ThemeData light() {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: _seedColor,
-      brightness: Brightness.light,
-      surface: const Color(0xFFF6F8FA),
+  final Color healthy;
+  final Color healthyContainer;
+  final Color onHealthyContainer;
+
+  static const WeSecureSemanticColors light = WeSecureSemanticColors(
+    healthy: Color(0xFF047857),
+    healthyContainer: Color(0xFFD1FAE5),
+    onHealthyContainer: Color(0xFF064E3B),
+  );
+
+  static const WeSecureSemanticColors dark = WeSecureSemanticColors(
+    healthy: Color(0xFF10B981),
+    healthyContainer: Color(0xFF064E3B),
+    onHealthyContainer: Color(0xFFA7F3D0),
+  );
+
+  static WeSecureSemanticColors of(BuildContext context) {
+    final ext = Theme.of(context).extension<WeSecureSemanticColors>();
+    if (ext != null) return ext;
+    return Theme.of(context).brightness == Brightness.dark ? dark : light;
+  }
+
+  @override
+  WeSecureSemanticColors copyWith({
+    Color? healthy,
+    Color? healthyContainer,
+    Color? onHealthyContainer,
+  }) {
+    return WeSecureSemanticColors(
+      healthy: healthy ?? this.healthy,
+      healthyContainer: healthyContainer ?? this.healthyContainer,
+      onHealthyContainer: onHealthyContainer ?? this.onHealthyContainer,
     );
-    return _baseTheme(colorScheme);
+  }
+
+  @override
+  WeSecureSemanticColors lerp(
+    covariant ThemeExtension<WeSecureSemanticColors>? other,
+    double t,
+  ) {
+    if (other is! WeSecureSemanticColors) return this;
+    return WeSecureSemanticColors(
+      healthy: Color.lerp(healthy, other.healthy, t) ?? healthy,
+      healthyContainer:
+          Color.lerp(healthyContainer, other.healthyContainer, t) ??
+              healthyContainer,
+      onHealthyContainer:
+          Color.lerp(onHealthyContainer, other.onHealthyContainer, t) ??
+              onHealthyContainer,
+    );
+  }
+}
+
+class AppTheme {
+  static ThemeData light() {
+    const colorScheme = ColorScheme(
+      brightness: Brightness.light,
+      primary: Color(0xFFB45309),
+      onPrimary: Color(0xFFFFFFFF),
+      primaryContainer: Color(0xFFFEF3C7),
+      onPrimaryContainer: Color(0xFF78350F),
+      secondary: Color(0xFF475569),
+      onSecondary: Color(0xFFFFFFFF),
+      secondaryContainer: Color(0xFFE2E8F0),
+      onSecondaryContainer: Color(0xFF0F172A),
+      tertiary: Color(0xFF0369A1),
+      onTertiary: Color(0xFFFFFFFF),
+      tertiaryContainer: Color(0xFFE0F2FE),
+      onTertiaryContainer: Color(0xFF0C4A6E),
+      error: Color(0xFFB3261E),
+      onError: Color(0xFFFFFFFF),
+      errorContainer: Color(0xFFFEE2E2),
+      onErrorContainer: Color(0xFF7F1D1D),
+      surface: Color(0xFFF4F5F7),
+      surfaceContainerLow: Color(0xFFFFFFFF),
+      surfaceContainer: Color(0xFFFFFFFF),
+      surfaceContainerHigh: Color(0xFFEAECEF),
+      surfaceContainerHighest: Color(0xFFE2E5EB),
+      onSurface: Color(0xFF0D0D10),
+      onSurfaceVariant: Color(0xFF475569),
+      outline: Color(0xFF94A3B8),
+      outlineVariant: Color(0xFFCBD5E1),
+    );
+    return _baseTheme(colorScheme, WeSecureSemanticColors.light);
   }
 
   static ThemeData dark() {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: _seedColor,
+    const colorScheme = ColorScheme(
       brightness: Brightness.dark,
-      surface: const Color(0xFF0F1417),
+      primary: Color(0xFFF59E0B),
+      onPrimary: Color(0xFF0D0D10),
+      primaryContainer: Color(0xFF3B2809),
+      onPrimaryContainer: Color(0xFFFDE68A),
+      secondary: Color(0xFF94A3B8),
+      onSecondary: Color(0xFF0D0D10),
+      secondaryContainer: Color(0xFF22222C),
+      onSecondaryContainer: Color(0xFFF1F5F9),
+      tertiary: Color(0xFF38BDF8),
+      onTertiary: Color(0xFF0D0D10),
+      tertiaryContainer: Color(0xFF0C2D48),
+      onTertiaryContainer: Color(0xFFBAE6FD),
+      error: Color(0xFFF87171),
+      onError: Color(0xFF0D0D10),
+      errorContainer: Color(0xFF450A0A),
+      onErrorContainer: Color(0xFFFECACA),
+      surface: Color(0xFF0D0D10),
+      surfaceContainerLow: Color(0xFF15151B),
+      surfaceContainer: Color(0xFF121218),
+      surfaceContainerHigh: Color(0xFF1E1E26),
+      surfaceContainerHighest: Color(0xFF272732),
+      onSurface: Color(0xFFF8FAFC),
+      onSurfaceVariant: Color(0xFFA1A1AA),
+      outline: Color(0xFF3F3F4E),
+      outlineVariant: Color(0xFF2E2E3A),
     );
-    return _baseTheme(colorScheme);
+    return _baseTheme(colorScheme, WeSecureSemanticColors.dark);
   }
 
-  static ThemeData _baseTheme(ColorScheme colorScheme) {
+  static ThemeData _baseTheme(
+    ColorScheme colorScheme,
+    WeSecureSemanticColors semanticColors,
+  ) {
+    final isDark = colorScheme.brightness == Brightness.dark;
+    final navBackground =
+        isDark ? const Color(0xFF121218) : const Color(0xFFFFFFFF);
+    final navIndicator =
+        isDark ? const Color(0xFF3B2809) : const Color(0xFFFEF3C7);
+    final navSelectedIcon =
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      extensions: [semanticColors],
       scaffoldBackgroundColor: colorScheme.surface,
       appBarTheme: AppBarTheme(
         backgroundColor: colorScheme.surface,
         foregroundColor: colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 1,
         centerTitle: false,
@@ -40,14 +158,84 @@ class AppTheme {
         color: colorScheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-          ),
+          side: BorderSide(color: colorScheme.outlineVariant, width: 1),
         ),
         margin: EdgeInsets.zero,
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: navBackground,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: navIndicator,
+        elevation: 0,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return IconThemeData(color: navSelectedIcon);
+          }
+          return IconThemeData(color: colorScheme.onSurfaceVariant);
+        }),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return TextStyle(
+              color: colorScheme.onSurface,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+            );
+          }
+          return TextStyle(
+            color: colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w500,
+            fontSize: 12,
+          );
+        }),
+      ),
+      bannerTheme: MaterialBannerThemeData(
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        dividerColor: colorScheme.outlineVariant,
+        contentTextStyle: TextStyle(color: colorScheme.onSurface),
+      ),
       chipTheme: ChipThemeData(
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        selectedColor: colorScheme.primaryContainer,
+        side: BorderSide(color: colorScheme.outlineVariant),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.onPrimary;
+          }
+          return colorScheme.onSurfaceVariant;
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.primary;
+          }
+          return colorScheme.surfaceContainerHighest;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return Colors.transparent;
+          }
+          return colorScheme.outline;
+        }),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: colorScheme.outlineVariant),
+        ),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: colorScheme.primary,
+        linearTrackColor: colorScheme.surfaceContainerHighest,
+        circularTrackColor: colorScheme.surfaceContainerHighest,
+      ),
+      dividerTheme: DividerThemeData(
+        color: colorScheme.outlineVariant,
+        thickness: 1,
+        space: 1,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -101,16 +289,18 @@ Color severityColor(Severity severity, ColorScheme colorScheme) {
     case Severity.critical:
       return isDark ? const Color(0xFFFF8A80) : const Color(0xFFB3261E);
     case Severity.high:
-      return isDark ? const Color(0xFFFFB74D) : const Color(0xFFB45309);
+      return isDark ? const Color(0xFFFB923C) : const Color(0xFF9A3412);
     case Severity.medium:
-      return isDark ? const Color(0xFFFCD34D) : const Color(0xFF92400E);
+      return isDark ? const Color(0xFFFDE047) : const Color(0xFF713F12);
     case Severity.low:
       return isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1);
   }
 }
 
 Color severityBackgroundColor(Severity severity, ColorScheme colorScheme) {
-  return severityColor(severity, colorScheme).withValues(alpha: 0.14);
+  final isDark = colorScheme.brightness == Brightness.dark;
+  return severityColor(severity, colorScheme)
+      .withValues(alpha: isDark ? 0.16 : 0.10);
 }
 
 String confidenceLabel(Confidence confidence) {

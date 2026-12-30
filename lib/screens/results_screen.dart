@@ -90,6 +90,9 @@ class _ResultsScreenState extends State<ResultsScreen> {
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: colorScheme.onErrorContainer,
+                          ),
                           onPressed: widget.controller.isScanning
                               ? null
                               : () => widget.controller.startScan(

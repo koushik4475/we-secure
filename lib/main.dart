@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/apps_screen.dart';
@@ -49,58 +50,83 @@ class _WeSecureAppState extends State<WeSecureApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      restorationScopeId: 'we_secure',
-      title: 'We-Secure',
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      themeMode: ThemeMode.system,
-      home: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          if (_controller.isLoading && !_controller.acknowledgedFirstRun) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final themeMode = _controller.themeMode;
+        final platformBrightness = MediaQuery.platformBrightnessOf(context);
+        final isDark = switch (themeMode) {
+          ThemeMode.dark => true,
+          ThemeMode.light => false,
+          ThemeMode.system => platformBrightness == Brightness.dark,
+        };
+        final overlayStyle = (isDark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark)
+            .copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor:
+              isDark ? const Color(0xFF121218) : const Color(0xFFFFFFFF),
+          systemNavigationBarIconBrightness:
+              isDark ? Brightness.light : Brightness.dark,
+        );
 
-          if (!_controller.acknowledgedFirstRun) {
-            if (_controller.errorMessage != null) {
-              return Scaffold(
-                body: SafeArea(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'Could not load your security data. Unlock your phone and try again.',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton(
-                            onPressed: _controller.loadAll,
-                            child: const Text('Try again'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
-            return FirstRunScreen(controller: _controller);
-          }
-
-          if (_controller.isScanning) {
-            return ScanProgressScreen(controller: _controller);
-          }
-
-          return MainShell(controller: _controller);
-        },
-      ),
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: MaterialApp(
+            restorationScopeId: 'we_secure',
+            title: 'We-Secure',
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: themeMode,
+            home: _buildHome(),
+          ),
+        );
+      },
     );
+  }
+
+  Widget _buildHome() {
+    if (_controller.isLoading && !_controller.acknowledgedFirstRun) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (!_controller.acknowledgedFirstRun) {
+      if (_controller.errorMessage != null) {
+        return Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'Could not load your security data. Unlock your phone and try again.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _controller.loadAll,
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      return FirstRunScreen(controller: _controller);
+    }
+
+    if (_controller.isScanning) {
+      return ScanProgressScreen(controller: _controller);
+    }
+
+    return MainShell(controller: _controller);
   }
 }
 
@@ -263,6 +289,8 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
         children: [
           if (widget.controller.screenCaptureNotice != null)
             MaterialBanner(
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+              dividerColor: Theme.of(context).colorScheme.outlineVariant,
               leading: Icon(
                 Icons.screenshot_monitor_outlined,
                 color: Theme.of(context).colorScheme.error,
@@ -277,6 +305,8 @@ class _MainShellState extends State<MainShell> with RestorationMixin {
             ),
           if (widget.controller.errorMessage != null)
             MaterialBanner(
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+              dividerColor: Theme.of(context).colorScheme.outlineVariant,
               content: Text(widget.controller.errorMessage!),
               actions: [
                 TextButton(

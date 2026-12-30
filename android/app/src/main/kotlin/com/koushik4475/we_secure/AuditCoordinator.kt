@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import androidx.work.*
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -368,13 +369,16 @@ class AuditCoordinator private constructor(private val context: Application) {
             alerts.size == 1 -> "${alerts.first().target} gained new powerful access."
             else -> "${alerts.size} apps gained new powerful access."
         }
+        val accentColor = ContextCompat.getColor(context, R.color.sentinel_amber)
         val publicFallback = Notification.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_sentinel)
+            .setColor(accentColor)
             .setContentTitle("We-Secure")
             .setContentText("We-Secure found a change to review.")
             .build()
         val message = Notification.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_sentinel)
+            .setColor(accentColor)
             .setContentTitle("We-Secure")
             .setContentText(privateText)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -402,13 +406,16 @@ class AuditCoordinator private constructor(private val context: Application) {
             "Review recent network activity for an app in Live Watch."
         }
         // Never expose app names or byte counts on the lock screen
+        val accentColor = ContextCompat.getColor(context, R.color.sentinel_amber)
         val publicFallback = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_sentinel)
+            .setColor(accentColor)
             .setContentTitle("We-Secure")
             .setContentText("We-Secure found network activity to review.")
             .build()
         val message = Notification.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_sentinel)
+            .setColor(accentColor)
             .setContentTitle("We-Secure")
             .setContentText(privateText)
             .setVisibility(Notification.VISIBILITY_PRIVATE)

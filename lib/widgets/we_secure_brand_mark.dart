@@ -43,6 +43,18 @@ class _BrandMarkPainter extends CustomPainter {
         ).createShader(const Rect.fromLTWH(0, 0, 108, 108)),
     );
 
+    // Subtle hairline border so the obsidian tile separates cleanly on dark AppBars
+    canvas.drawRRect(
+      tile,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = Color.alphaBlend(
+          const Color(0xFFFBBF24).withValues(alpha: 0.28),
+          const Color(0xFF2E2E3A),
+        ),
+    );
+
     const center = Offset(54, 54);
     const hexRadius = 32.5;
     final hexagon = Path();

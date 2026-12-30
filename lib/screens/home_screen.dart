@@ -139,6 +139,9 @@ class HomeScreen extends StatelessWidget {
                             Align(
                               alignment: Alignment.centerRight,
                               child: TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: colorScheme.onErrorContainer,
+                                ),
                                 onPressed: controller.isScanning
                                     ? null
                                     : () =>
@@ -360,16 +363,19 @@ class HomeScreen extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer.withValues(
-                          alpha: 0.6,
-                        ),
+                        color: watchStatus?.scheduled == true
+                            ? WeSecureSemanticColors.of(context)
+                                .healthyContainer
+                            : colorScheme.primaryContainer,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
                         watchStatus?.scheduled == true
                             ? Icons.visibility_rounded
                             : Icons.visibility_off_outlined,
-                        color: colorScheme.primary,
+                        color: watchStatus?.scheduled == true
+                            ? WeSecureSemanticColors.of(context).healthy
+                            : colorScheme.onPrimaryContainer,
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -475,13 +481,18 @@ class _LiveWatchShortcutCard extends StatelessWidget {
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: colorScheme.secondaryContainer,
+                        color: isPaused
+                            ? colorScheme.secondaryContainer
+                            : WeSecureSemanticColors.of(context)
+                                .healthyContainer,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         statusBadge,
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSecondaryContainer,
+                          color: isPaused
+                              ? colorScheme.onSecondaryContainer
+                              : WeSecureSemanticColors.of(context).healthy,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -544,7 +555,13 @@ class _UpdateBannerCard extends StatelessWidget {
     final progressValue = (updateProgress?.progress ?? 0.0).clamp(0.0, 1.0);
 
     return Card(
-      color: colorScheme.primaryContainer,
+      color: colorScheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.primary.withValues(alpha: 0.45),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -555,7 +572,7 @@ class _UpdateBannerCard extends StatelessWidget {
               children: [
                 Icon(
                   Icons.system_update_rounded,
-                  color: colorScheme.onPrimaryContainer,
+                  color: colorScheme.primary,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -566,14 +583,14 @@ class _UpdateBannerCard extends StatelessWidget {
                         'Update available (${updateInfo.latestVersion ?? 'New release'})',
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
-                          color: colorScheme.onPrimaryContainer,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Installed: ${updateInfo.currentVersion}. Download the latest signed APK from GitHub Releases.',
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onPrimaryContainer,
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -596,7 +613,7 @@ class _UpdateBannerCard extends StatelessWidget {
                     ? updateProgress!.message
                     : 'Downloading and verifying update...',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onPrimaryContainer,
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
             ] else if (needsPermission) ...[
@@ -604,7 +621,7 @@ class _UpdateBannerCard extends StatelessWidget {
               Text(
                 'Allow We-Secure to install app updates in Android Settings, then try again.',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onPrimaryContainer,
+                  color: colorScheme.onSurface,
                   fontWeight: FontWeight.w600,
                 ),
               ),

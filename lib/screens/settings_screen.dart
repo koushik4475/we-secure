@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../bridge/we_secure_api.g.dart';
 import '../state/we_secure_controller.dart';
+import '../theme/app_theme.dart';
 import 'history_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -197,6 +198,48 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Appearance',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Obsidian Dark'),
+                        selected: controller.themeMode == ThemeMode.dark,
+                        onSelected: (_) =>
+                            controller.setThemeMode(ThemeMode.dark),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Follow System'),
+                        selected: controller.themeMode == ThemeMode.system,
+                        onSelected: (_) =>
+                            controller.setThemeMode(ThemeMode.system),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Light'),
+                        selected: controller.themeMode == ThemeMode.light,
+                        onSelected: (_) =>
+                            controller.setThemeMode(ThemeMode.light),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -651,7 +694,8 @@ class _PermissionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final color = granted ? colorScheme.primary : colorScheme.onSurfaceVariant;
+    final semantic = WeSecureSemanticColors.of(context);
+    final color = granted ? semantic.healthy : colorScheme.onSurfaceVariant;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),

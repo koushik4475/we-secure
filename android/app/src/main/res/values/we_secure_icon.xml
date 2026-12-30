@@ -1,3 +1,7 @@
 <resources>
     <color name="we_secure_icon_background">#0D0D10</color>
+    <color name="sentinel_obsidian">#0D0D10</color>
+    <color name="sentinel_surface">#15151B</color>
+    <color name="sentinel_amber">#F59E0B</color>
+    <color name="sentinel_amber_bright">#FBBF24</color>
 </resources>

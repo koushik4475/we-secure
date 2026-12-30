@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../bridge/we_secure_api.g.dart';
 import '../bridge/we_secure_api.g.dart'
@@ -299,6 +299,7 @@ class WeSecureController extends ChangeNotifier {
   bool _screenShieldEnabled = false;
   bool _discreetNotificationsEnabled = true;
   int _dataRetentionDays = 30;
+  ThemeMode _themeMode = ThemeMode.dark;
   String? _errorMessage;
   String? _screenCaptureNotice;
   String? _pendingRoute;
@@ -339,6 +340,7 @@ class WeSecureController extends ChangeNotifier {
   bool get screenShieldEnabled => _screenShieldEnabled;
   bool get discreetNotificationsEnabled => _discreetNotificationsEnabled;
   int get dataRetentionDays => _dataRetentionDays;
+  ThemeMode get themeMode => _themeMode;
   String? get errorMessage => _errorMessage;
   String? get screenCaptureNotice => _screenCaptureNotice;
   String? get pendingRoute => _pendingRoute;
@@ -928,6 +930,12 @@ class WeSecureController extends ChangeNotifier {
     }
   }
 
+  void setThemeMode(ThemeMode mode) {
+    if (_themeMode == mode) return;
+    _themeMode = mode;
+    notifyListeners();
+  }
+
   void dismissUsageAccessDisclosure() {
     if (_usageAccessDisclosureDismissed) return;
     _usageAccessDisclosureDismissed = true;
@@ -1187,6 +1195,7 @@ class WeSecureController extends ChangeNotifier {
       _screenShieldEnabled = false;
       _discreetNotificationsEnabled = true;
       _dataRetentionDays = 30;
+      _themeMode = ThemeMode.dark;
       _latestScan = null;
       _latestCompletedScan = null;
       _history = const [];

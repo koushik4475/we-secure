@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:colorBackground">@color/sentinel_obsidian</item>
+        <item name="android:colorAccent">@color/sentinel_amber</item>
+        <item name="android:colorPrimary">@color/sentinel_amber</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowSplashScreenBackground">@color/sentinel_obsidian</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/we_secure_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/sentinel_obsidian</item>
+    </style>
+</resources>
